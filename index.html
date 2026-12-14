@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a24">
+<title>手指籃球 · 答題版</title>
+<style>
+  :root{ --gold:#ffd24a; --cyan:#38e8ff; --ink:#eafcff; --panel:rgba(14,11,38,.88); }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b0a24;
+    font-family:"PingFang HK","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none}
+  #cv{position:fixed;left:0;top:0;display:block;width:100vw!important;height:100vh!important;
+    height:100dvh!important;touch-action:none;cursor:pointer}
+  .hud{position:fixed;z-index:5;pointer-events:none}
+  #score{left:16px;top:12px;background:var(--panel);border:3px solid var(--cyan);
+    border-radius:14px;padding:6px 14px;color:var(--ink);font-weight:700;font-size:15px;
+    box-shadow:0 0 18px rgba(56,232,255,.35),inset 0 0 14px rgba(56,232,255,.12)}
+  #score b{font-size:26px;margin-left:6px;color:var(--gold);text-shadow:0 0 12px rgba(255,210,74,.7)}
+  #meta{margin-left:12px;padding-left:12px;border-left:2px solid rgba(56,232,255,.4);
+    font-size:13px;color:#9fe6ff;font-weight:700}
+  #sound,#layBtn{right:14px;pointer-events:auto;background:var(--panel);
+    border:3px solid var(--cyan);border-radius:12px;padding:6px 12px;font-size:14px;
+    font-weight:700;color:var(--ink);cursor:pointer;font-family:inherit;
+    box-shadow:0 0 14px rgba(56,232,255,.3)}
+  #sound{top:12px}
+  #layBtn{top:56px;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* 力度計：箭嘴形（成支箭就係個計），只在按住時出現，畫面正中，由下往上填 */
+  #meter{position:fixed;z-index:6;left:50%;top:50%;width:124px;height:min(44vh,340px);
+    transform:translate(-50%,-50%) scale(.9);opacity:0;transition:opacity .12s,transform .12s;
+    pointer-events:none;filter:drop-shadow(0 0 10px rgba(56,232,255,.55)) drop-shadow(0 6px 14px rgba(0,0,0,.6))}
+  #meter.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #mout{position:absolute;inset:0;background:#38e8ff;transform:scale(1.07,1.05);
+    clip-path:polygon(30% 100%,30% 30%,0 30%,50% 0,100% 30%,70% 30%,70% 100%)}
+  #marrow{position:absolute;inset:0;
+    background:rgba(8,6,26,.82);
+    clip-path:polygon(30% 100%,30% 30%,0 30%,50% 0,100% 30%,70% 30%,70% 100%)}
+  #mfill{position:absolute;left:0;right:0;bottom:0;height:0;
+    background:linear-gradient(to top,#ff8a1f,#ffd84d)}
+  #mbands,#mperf{position:absolute;inset:0}
+  .band{position:absolute;left:0;right:0;background:rgba(43,184,154,.55);
+    border-top:2px solid #6ff0cf;border-bottom:2px solid #6ff0cf}
+  .band i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-style:normal;
+    font-size:12px;font-weight:900;color:#eafff8;text-shadow:0 1px 2px rgba(0,0,0,.9)}
+  #mperf{display:none}
+  #mperf .pf{position:absolute;left:0;right:0;background:#ffe066;box-shadow:0 0 12px #ffd75e}
+  #mcur{position:absolute;left:0;right:0;height:4px;margin-bottom:-2px;background:#fff;
+    box-shadow:0 0 10px #fff}
+  #meter.good #mcur{background:#7dffd9;box-shadow:0 0 14px #7dffd9}
+  #meter.perfect #mcur{background:#ffe066;box-shadow:0 0 18px #ffe066}
+  #mpct{position:absolute;left:0;width:124px;bottom:-26px;text-align:center;color:#fff;
+    font-weight:900;font-size:19px;text-shadow:0 2px 4px rgba(0,0,0,.8)}
+
+  #hint{left:50%;bottom:14px;transform:translateX(-50%);background:var(--panel);
+    border:2px solid rgba(56,232,255,.5);color:#cdf4ff;padding:7px 16px;border-radius:999px;font-size:13px;font-weight:700;
+    white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+  #toast{left:50%;top:66px;transform:translateX(-50%) scale(.92);opacity:0;transition:.18s;
+    background:var(--panel);border:2px solid var(--gold);box-shadow:0 0 18px rgba(255,210,74,.45);
+    color:#ffe9a8;padding:9px 20px;border-radius:14px;
+    font-size:17px;font-weight:800;white-space:nowrap;max-width:94vw;
+    overflow:hidden;text-overflow:ellipsis}
+  #toast.on{opacity:1;transform:translateX(-50%) scale(1)}
+
+  /* 街機：得分彈字 */
+  #pops{position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden}
+  .pop{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:30px;
+    color:#ffe066;white-space:nowrap;text-shadow:0 3px 0 rgba(0,0,0,.55),0 0 16px rgba(255,200,60,.9);
+    animation:pop .85s forwards}
+  @keyframes pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}
+    18%{opacity:1;transform:translate(-50%,-54%) scale(1.18)}
+    100%{opacity:0;transform:translate(-50%,-150%) scale(1)}}
+
+  #start{position:fixed;inset:0;z-index:9;display:grid;place-items:center;text-align:center;
+    padding:24px;background:radial-gradient(circle at 50% 42%,#1b1248,#06040f 72%);color:#cfeaff;
+    overflow:auto}
+  #start h1{margin:0 0 4px;font-size:clamp(26px,4.6vw,42px);letter-spacing:5px;
+    color:#fff;text-shadow:0 0 18px rgba(56,232,255,.75),0 0 42px rgba(255,61,154,.5)}
+  #start .q{margin:14px 0 2px;font-size:clamp(20px,3.4vw,30px);font-weight:800;color:var(--gold);
+    text-shadow:0 0 16px rgba(255,210,74,.6)}
+  #start p{margin:5px 0;font-size:14px;color:#9fb8d8;line-height:1.85}
+  #lays{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px auto 4px;max-width:600px}
+  #lays button{border:2px solid rgba(56,232,255,.55);background:rgba(255,255,255,.05);color:#bdf2ff;
+    border-radius:999px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+  #lays button.sel{background:linear-gradient(#63f0ff,#22bfe0);color:#04222c;border-color:#d6fbff;
+    box-shadow:0 0 16px rgba(56,232,255,.6)}
+  #layTip{margin:4px 0 8px;font-size:13px;color:#9fd8ff;min-height:20px}
+  #start button.go{margin-top:16px;border:none;border-radius:999px;padding:14px 46px;font-size:20px;
+    font-weight:800;color:#3a2408;background:linear-gradient(#ffe066,#ffb62e);
+    box-shadow:0 5px 0 #9d6f14,0 0 26px rgba(255,182,46,.7);cursor:pointer;font-family:inherit}
+  #start button.go:active{transform:translateY(2px);box-shadow:0 3px 0 #9d6f14}
+  /* 街機：掃描線 + 暗角 */
+  #scan{position:fixed;inset:0;z-index:8;pointer-events:none;
+    background:repeating-linear-gradient(to bottom,rgba(255,255,255,.045) 0 1px,transparent 1px 3px),
+      radial-gradient(circle at 50% 50%,transparent 58%,rgba(3,2,12,.55))}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="score">得分<b id="sc">0</b><span id="meta">投球 <b id="sh">0</b> · 連中 <b id="st">0</b></span></div>
+<button class="hud" id="sound">🔊 音效</button>
+<button class="hud" id="layBtn">佈局</button>
+
+<div id="meter" aria-hidden="true">
+  <div id="mout"></div>
+  <div id="marrow">
+    <div id="mfill"></div>
+    <div id="mbands"></div>
+    <div id="mperf"><div class="pf"></div></div>
+    <div id="mcur"></div>
+  </div>
+  <div id="mpct">0%</div>
+</div>
+
+<div class="hud" id="hint">按住蓄力，左右拖動揀籃，放手投出</div>
+<div class="hud" id="toast"></div>
+<div id="pops"></div>
+<div id="scan"></div>
+
+<div id="start"><div>
+  <h1>手指籃球</h1>
+  <div class="q" id="sq">12 × 3 = ?</div>
+  <div id="lays"></div>
+  <p id="layTip"></p>
+  <p>按住螢幕蓄力 · 放手投籃</p>
+  <p>投中正確答案的籃 3 分，空心再 +1</p>
+  <button class="go" id="go">開始</button>
+</div></div>
+
+<script src="three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+
+  /* ==========================================================
+     可調常數 —— 手感全部集中喺呢度，唔使喺 code 裡面搵
+     ========================================================== */
+  var G = 9.8;                          // 重力
+  var BAL_R = 0.06;                     // 球半徑（米）
+  var RIM_R = 0.24;                     // 籃框半徑
+  var RIM_Y = 3.05;                     // 框高
+  var REL = new THREE.Vector3(0, 1.75, 0.10);  // 出手點
+  var ELEV = 52 * Math.PI / 180;        // 固定仰角（力度是唯一變數）
+  var V_MIN = 6.3, V_MAX = 8.4;         // 力度 0→1 對應初速
+  var POW_PERIOD = 2.6;                 // 力度計半週期（秒／轉）
+  var YAW_MAX = 36 * Math.PI / 180;     // 左右瞄準上限（等距弧用到 ±30°）
+  var LOCK = 0.55;                      // 出手後鎖輸入（秒）
+  var MIN_HOLD = 0.12;                  // 短過此值＝誤按，唔出手
+  var SINK_IN = RIM_R - BAL_R * 0.5;    // 判定「入」的水平容差
+  var SINK_SWISH = RIM_R - BAL_R * 0.95;// 空心（完全冇擦框）
+  var SUB = 1 / 240;                    // 物理子步
+
+  /* 題目（階段一只做示範題，第 2 階段才接題庫＋洗牌） */
+  var QUESTION = '12 × 3 = ?';
+  var ANSWERS = [
+    { L: 'A', txt: '32', right: false },
+    { L: 'B', txt: '36', right: true  },
+    { L: 'C', txt: '39', right: false },
+    { L: 'D', txt: '42', right: false }
+  ];
+
+  function at(d, deg) { var a = deg * Math.PI / 180; return { x: Math.sin(a) * d, z: -Math.cos(a) * d }; }
+  function ring(r, angles) {
+    return angles.map(function (deg, i) { var p = at(r, deg); return { ai: i, x: p.x, z: p.z }; });
+  }
+
+  /* ==========================================================
+     7 個佈局（mode: drag 拖揀籃 / spin 轉盤 / tap 點牌 / power 睇力度）
+     ========================================================== */
+  var LAYOUTS = [
+    { id: 1, name: '弧形四籃', mode: 'drag',
+      tip: '四個籃唔同距離同角度；瞄邊個，綠區就跟住變。',
+      defs: function () {
+        var ang = [-33, -11, 11, 33], dist = [3.1, 3.8, 4.5, 5.0];
+        return ang.map(function (deg, i) { var p = at(dist[i], deg); return { ai: i, x: p.x, z: p.z }; });
+      } },
+    { id: 2, name: '一字四道', mode: 'drag',
+      tip: 'Pop-A-Shot 一字排開；左右拖揀道。',
+      defs: function () {
+        return [-2.7, -0.9, 0.9, 2.7].map(function (x, i) { return { ai: i, x: x, z: -4.0 }; });
+      } },
+    { id: 3, name: '等距弧', mode: 'drag',
+      tip: '四個籃同一半徑 4.3m → 四條好區完全重疊。',
+      defs: function () { return ring(4.3, [-30, -10, 10, 30]); } },
+    { id: 4, name: '轉盤四籃', mode: 'spin', spin: 0.5,
+      tip: '四個籃慢慢轉；等你要嘅答案轉到正前再放手。',
+      defs: function () { return ring(4.2, [-45, 45, 135, -135]); } },
+    { id: 5, name: '2近2遠', mode: 'drag',
+      tip: '前排近、後排遠；四角包圍感。',
+      defs: function () {
+        var a = at(3.2, -16), b = at(3.2, 16), c = at(4.9, -32), d = at(4.9, 32);
+        return [ { ai: 0, x: a.x, z: a.z }, { ai: 1, x: b.x, z: b.z },
+                 { ai: 2, x: c.x, z: c.z }, { ai: 3, x: d.x, z: d.z } ];
+      } },
+    { id: 6, name: '單籃四牌', mode: 'tap',
+      tip: '得一個籃；點答案牌揀答案，再按住蓄力投籃。',
+      defs: function () { return [ { ai: 1, x: 0, z: -4.0, noLabel: true } ]; },
+      boards: function () {
+        return [-1.95, -0.65, 0.65, 1.95].map(function (x, i) { return { ai: i, x: x, y: 4.15, z: -4.0 }; });
+      } },
+    { id: 7, name: '垂直四層', mode: 'power',
+      tip: '四個籃垂直疊起；冇得揀，力度決定入邊層。',
+      defs: function () {
+        var ys = [1.85, 2.45, 3.05, 3.65];
+        return ys.map(function (y, i) {
+          var p = at(4.2, 0);
+          return { ai: i, x: p.x, z: p.z, y: y, lbl: { x: i % 2 ? 1.6 : -1.6, y: 0, z: 0 } };
+        });
+      } }
+  ];
+
+  /* ==========================================================
+     程序化音效（零音效檔）
+     ========================================================== */
+  var AUD = (function () {
+    var ctx = null, master = null, noiseBuf = null;
+    var muted = localStorage.getItem('fb_mute') === '1';
+    function init() {
+      if (ctx) return;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.9;
+      master.connect(ctx.destination);
+      var n = Math.floor(ctx.sampleRate * 0.4);
+      noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    }
+    function now() { return ctx.currentTime; }
+    function noise(dur, type, freq, q, gain, t0) {
+      var s = ctx.createBufferSource(); s.buffer = noiseBuf;
+      var f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q || 1;
+      var g = ctx.createGain();
+      var t = t0 || now();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(gain, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      s.connect(f); f.connect(g); g.connect(master);
+      s.start(t); s.stop(t + dur + 0.02);
+      return f;
+    }
+    function tone(freq, freq2, dur, type, gain) {
+      var o = ctx.createOscillator(); o.type = type || 'sine';
+      var g = ctx.createGain();
+      var t = now();
+      o.frequency.setValueAtTime(freq, t);
+      if (freq2) o.frequency.exponentialRampToValueAtTime(freq2, t + dur);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(gain, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+    return {
+      init: init,
+      isMuted: function () { return muted; },
+      setMuted: function (m) {
+        muted = m; localStorage.setItem('fb_mute', m ? '1' : '0');
+        if (master) master.gain.value = m ? 0 : 0.9;
+      },
+      fire: function (p) {
+        if (!ctx) return;
+        noise(0.20, 'bandpass', 900 + p * 900, 1.2, 0.16);   // 出手風聲
+        tone(240 + p * 120, 120, 0.16, 'sine', 0.10);
+      },
+      swish: function () {
+        if (!ctx) return;
+        noise(0.30, 'highpass', 2600, 1, 0.20);              // 入網
+        tone(880, 1320, 0.12, 'sine', 0.10);
+      },
+      rim: function () {
+        if (!ctx) return;
+        tone(320, 190, 0.10, 'triangle', 0.16);              // 撞框「當」
+      },
+      wrong: function () {
+        if (!ctx) return;
+        tone(170, 110, 0.26, 'square', 0.11);
+      },
+      miss: function () {
+        if (!ctx) return;
+        tone(150, 95, 0.22, 'sine', 0.10);
+      }
+    };
+  })();
+
+  /* ==========================================================
+     場景
+     ========================================================== */
+  var cv = $('cv');
+  var renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // 五年前 iPad 要限 DPR
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color('#080620');
+  var cam = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+
+  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x1a1240, 0.72));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.62);
+  sun.position.set(4, 9, 6);
+  scene.add(sun);
+  var fill = new THREE.DirectionalLight(0xff86c8, 0.35);
+  fill.position.set(-5, 4, -6);
+  scene.add(fill);
+
+  // 地板（街機紫藍）+ 霓虹網格
+  var floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshLambertMaterial({ color: '#0a0722' })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  var grid = new THREE.GridHelper(80, 40, 0x8ff4ff, 0x3fc8f0);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.8;
+  grid.position.y = 0.02;
+  scene.add(grid);
+
+  // 球場中線圈（純裝飾，提供距離感）
+  var ringDeco = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.60, 40),
+    new THREE.MeshBasicMaterial({ color: '#38e8ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+  );
+  ringDeco.rotation.x = -Math.PI / 2;
+  ringDeco.position.set(0, 0.01, -2.0);
+  scene.add(ringDeco);
+
+  // 射手（第三身：睇到自己出手）
+  (function shooter() {
+    var body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.20, 1.0, 12),
+      new THREE.MeshLambertMaterial({ color: '#3348d8', emissive: '#101a5a' })
+    );
+    body.position.set(0, 0.72, 0.30);
+    scene.add(body);
+    var head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 14, 10),
+      new THREE.MeshLambertMaterial({ color: '#d9a06a' })
+    );
+    head.position.set(0, 1.36, 0.30);
+    scene.add(head);
+    var arm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8),
+      new THREE.MeshLambertMaterial({ color: '#3348d8', emissive: '#101a5a' })
+    );
+    arm.position.set(0, 1.55, 0.16);
+    arm.rotation.x = -0.9;
+    scene.add(arm);
+  })();
+
+  /* ---------- 籃板文字貼圖（CanvasTexture，唔嵌字型檔）---------- */
+  var FONT = '"PingFang HK","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif';
+  function makeBoardTex(letter, text) {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 284;
+    var x = c.getContext('2d');
+    var r = 34;
+    x.beginPath();
+    x.moveTo(r, 0); x.lineTo(512 - r, 0); x.quadraticCurveTo(512, 0, 512, r);
+    x.lineTo(512, 284 - r); x.quadraticCurveTo(512, 284, 512 - r, 284);
+    x.lineTo(r, 284); x.quadraticCurveTo(0, 284, 0, 284 - r);
+    x.lineTo(0, r); x.quadraticCurveTo(0, 0, r, 0);
+    x.closePath();
+    x.fillStyle = '#120e2e'; x.fill();
+    x.lineWidth = 10; x.strokeStyle = '#38e8ff'; x.stroke();
+    x.beginPath(); x.arc(52, 50, 34, 0, Math.PI * 2);
+    x.fillStyle = '#ff3d9a'; x.fill();
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = '800 44px ' + FONT;
+    x.fillText(letter, 52, 53);
+    var size = 150;
+    x.font = '800 ' + size + 'px ' + FONT;
+    while (x.measureText(text).width > 340 && size > 44) {
+      size -= 4;
+      x.font = '800 ' + size + 'px ' + FONT;
+    }
+    x.fillStyle = '#fff5d8';
+    x.fillText(text, 288, 148);
+    var t = new THREE.CanvasTexture(c);
+    t.anisotropy = 4;
+    return t;
+  }
+
+  function disposeObj(root) {
+    root.traverse(function (o) {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+  }
+
+  /* ---------- 籃框 / 目標牌 ---------- */
+  var hoops = [];
+  var lay = null, curLayout = 0;
+
+  function buildHoop(def) {
+    var ans = ANSWERS[def.ai];
+    var yaw = Math.atan2(def.x, -def.z);
+    var rimY = def.y === undefined ? RIM_Y : def.y;
+    var hp = {
+      ai: def.ai, L: ans.L, txt: ans.txt, right: ans.right,
+      x: def.x, z: def.z, y: rimY, yaw: yaw,
+      ang0: yaw, d: Math.sqrt(def.x * def.x + def.z * def.z),
+      lbl: def.lbl || { x: 0, y: 0.72, z: 0 },
+      noLabel: !!def.noLabel,
+      netSwing: 0, netT: 0
+    };
+
+    var g = new THREE.Group();
+    g.position.set(hp.x, hp.y, hp.z);
+    g.rotation.y = -yaw;
+    scene.add(g);
+
+    hp.rimMat = new THREE.MeshLambertMaterial({ color: '#ff7a2e', emissive: '#ff4a00' });
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, 0.018, 8, 26), hp.rimMat);
+    rim.rotation.x = -Math.PI / 2;
+    g.add(rim);
+
+    hp.netMat = new THREE.MeshBasicMaterial({ color: '#8ff2ff', wireframe: true, transparent: true, opacity: 0.55 });
+    var net = new THREE.Mesh(new THREE.CylinderGeometry(RIM_R * 0.96, RIM_R * 0.55, 0.40, 14, 2, true), hp.netMat);
+    net.position.y = -0.205;
+    g.add(net);
+    hp.net = net;
+
+    var matPole = new THREE.MeshLambertMaterial({ color: '#3a3170' });
+    var poleH = Math.max(0.4, hp.y);
+    var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, poleH, 10), matPole);
+    pole.position.set(0, -poleH / 2, -0.32);
+    g.add(pole);
+    var arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.32), matPole);
+    arm.position.set(0, -0.02, -0.16);
+    g.add(arm);
+
+    hp.group = g;
+    hp.label = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.15, 0.64),
+      new THREE.MeshBasicMaterial({ map: makeBoardTex(ans.L, ans.txt), transparent: true, depthWrite: false })
+    );
+    hp.label.position.set(hp.x + hp.lbl.x, hp.y + hp.lbl.y, hp.z + hp.lbl.z);
+    if (hp.noLabel) hp.label.visible = false;   // L6 用答案牌代替籃框牌
+    scene.add(hp.label);
+    return hp;
+  }
+
+  function buildBoard(def) {
+    var ans = ANSWERS[def.ai];
+    var m = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.0, 0.56),
+      new THREE.MeshBasicMaterial({ map: makeBoardTex(ans.L, ans.txt), transparent: true, depthWrite: false })
+    );
+    m.position.set(def.x, def.y === undefined ? RIM_Y + 1.1 : def.y, def.z);
+    scene.add(m);
+    return { ai: def.ai, L: ans.L, right: ans.right, mesh: m };
+  }
+
+  /* ---------- 球 / 火球尾 / 彩紙 ---------- */
+  var ballMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(BAL_R, 24, 18),
+    new THREE.MeshLambertMaterial({ color: '#e2762a' })
+  );
+  scene.add(ballMesh);
+
+  var ball = {
+    pos: new THREE.Vector3(), v: new THREE.Vector3(),
+    live: false, done: false, t: 0, floorT: 0
+  };
+  function resetBall() {
+    ball.pos.copy(REL);
+    ball.v.set(0, 0, 0);
+    ball.live = false; ball.done = false; ball.t = 0; ball.floorT = 0;
+    ballMesh.position.copy(ball.pos);
+    ballMesh.material.emissive.set('#000000');
+  }
+
+  var ballFire = false, hist = [], trail = [];
+  (function initTrail() {
+    var tg = new THREE.SphereGeometry(0.05, 10, 8);
+    for (var i = 0; i < 8; i++) {
+      var m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: '#ff8a1f', transparent: true, opacity: 0.6 - i * 0.06 }));
+      m.visible = false; scene.add(m); trail.push(m);
+    }
+  })();
+
+  var conf = [];
+  (function initConf() {
+    var pal = ['#ffd84d', '#ff6b35', '#4de1c1', '#7cc8ff', '#ff8ad1', '#ffffff'];
+    var cg = new THREE.PlaneGeometry(0.085, 0.04);
+    for (var i = 0; i < 44; i++) {
+      var m = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: pal[i % pal.length], side: THREE.DoubleSide, transparent: true }));
+      m.visible = false; scene.add(m);
+      conf.push({ m: m, v: new THREE.Vector3(), life: 0, spin: 0 });
+    }
+  })();
+  function burst(pos, n) {
+    var c = 0;
+    for (var i = 0; i < conf.length && c < n; i++) {
+      var p = conf[i];
+      if (p.life > 0) continue;
+      p.m.visible = true;
+      p.m.position.copy(pos);
+      var a = Math.random() * Math.PI * 2, sp = 1.0 + Math.random() * 2.4;
+      p.v.set(Math.cos(a) * sp, 1.6 + Math.random() * 2.8, Math.sin(a) * sp * 0.6);
+      p.life = 0.7 + Math.random() * 0.5;
+      p.spin = (Math.random() - 0.5) * 14;
+      p.m.scale.setScalar(1);
+      p.m.material.opacity = 1;
+      c++;
+    }
+  }
+
+  /* ==========================================================
+     好區計算：直接掃力度，用同一套物理判斷邊個力度入得
+     ========================================================== */
+  function simPass(hp, p) {
+    var v = V_MIN + p * (V_MAX - V_MIN);
+    var ch = Math.cos(ELEV);
+    var st = { pos: REL.clone(), v: new THREE.Vector3(), done: false };
+    st.v.set(Math.sin(hp.yaw) * ch * v, Math.sin(ELEV) * v, -Math.cos(hp.yaw) * ch * v);
+    for (var i = 0; i < 900; i++) {
+      var r = stepPhys(st, SUB);          // 同實戰同一套物理
+      if (r && r.hit) return r.hit === hp;
+      if (st.pos.y < -0.5) return false;
+    }
+    return false;
+  }
+  function scanZones() {
+    hoops.forEach(function (hp) {
+      var lo = null, hi = null, N = 400;
+      for (var i = 0; i <= N; i++) {
+        if (simPass(hp, i / N)) {
+          if (lo === null) lo = i / N;
+          hi = i / N;
+        }
+      }
+      if (lo === null) { lo = 0.5; hi = 0.52; }  // 保險：唔應該發生
+      hp.g0 = lo; hp.g1 = hi;
+    });
+  }
+
+  /* ==========================================================
+     狀態 + 輸入
+     ========================================================== */
+  var aimYaw = 0, power = 0, holding = false, t0 = 0, x0 = 0, yaw0 = 0;
+  var locked = false, phase = 'idle', started = false;
+  var score = 0, shots = 0, streak = 0, lastHit = null, selIdx = 0;
+
+  function tri(t) { t = t % 2; return t < 1 ? t : 2 - t; }  // 0→1→0 三角波
+
+  function hud() {
+    $('sc').textContent = score;
+    $('sh').textContent = shots;
+    $('st').textContent = streak;
+  }
+
+  var toastTimer = 0;
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('on'); }, 2300);
+  }
+
+  function aimTarget() {
+    if (!lay) return null;
+    if (lay.mode === 'power' || lay.mode === 'tap') return hoops[0];
+    var best = hoops[0], bd = 9;
+    for (var i = 0; i < hoops.length; i++) {
+      var d = Math.abs(hoops[i].yaw - aimYaw);
+      if (d < bd) { bd = d; best = hoops[i]; }
+    }
+    return best;
+  }
+
+  function shotYaw() {
+    if (!lay) return aimYaw;
+    if (lay.mode === 'tap' || lay.mode === 'power') return hoops[0].yaw;
+    return aimYaw;
+  }
+
+  var ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function pickBoard(cx, cy) {
+    if (!lay || !lay.boards) return null;
+    ndc.x = (cx / window.innerWidth) * 2 - 1;
+    ndc.y = -(cy / window.innerHeight) * 2 + 1;
+    ray.setFromCamera(ndc, cam);
+    var meshes = lay.boards.map(function (b) { return b.mesh; });
+    var hits = ray.intersectObjects(meshes, false);
+    if (!hits.length) return null;
+    for (var i = 0; i < lay.boards.length; i++) {
+      if (lay.boards[i].mesh === hits[0].object) return i;
+    }
+    return null;
+  }
+  function selectBoard(i) {
+    selIdx = i;
+    if (lay && lay.boards) {
+      lay.boards.forEach(function (b, k) {
+        b.mesh.scale.setScalar(k === i ? 1.12 : 1);
+        b.mesh.material.color.set(k === i ? '#ffffff' : '#7d7d7d');
+      });
+    }
+  }
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (locked || phase !== 'aim') return;
+    if (lay && lay.mode === 'tap') {
+      var bi = pickBoard(e.clientX, e.clientY);
+      if (bi !== null) { selectBoard(bi); toast('揀咗 ' + lay.boards[bi].L + '（' + ANSWERS[bi].txt + '）'); return; }
+    }
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    holding = true;
+    t0 = performance.now();
+    x0 = e.clientX;
+    yaw0 = aimYaw;
+    power = 0;
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!holding) return;
+    if (!lay || lay.mode !== 'drag') return;
+    aimYaw = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * 1.65, -YAW_MAX, YAW_MAX);
+  });
+  cv.addEventListener('pointerup', function () {
+    if (!holding) return;
+    holding = false;
+    if ((performance.now() - t0) / 1000 < MIN_HOLD) { power = 0; return; } // 誤按，唔出手
+    shoot(power);
+  });
+  cv.addEventListener('pointercancel', function () { holding = false; power = 0; });
+  cv.addEventListener('lostpointercapture', function () { holding = false; });
+
+  $('sound').addEventListener('click', function () {
+    AUD.setMuted(!AUD.isMuted());
+    $('sound').textContent = AUD.isMuted() ? '🔇 靜音' : '🔊 音效';
+  });
+  $('sound').textContent = AUD.isMuted() ? '🔇 靜音' : '🔊 音效';
+
+  /* ==========================================================
+     投出 / 結算
+     ========================================================== */
+  function shoot(p) {
+    var v = V_MIN + p * (V_MAX - V_MIN);
+    var ch = Math.cos(ELEV), sh = Math.sin(ELEV);
+    var yaw = shotYaw();
+    ball.pos.copy(REL);
+    ball.v.set(Math.sin(yaw) * ch * v, sh * v, -Math.cos(yaw) * ch * v);
+    ball.live = true; ball.done = false; ball.t = 0; ball.floorT = 0;
+    locked = true; phase = 'flight';
+    shots++;
+    ballFire = streak >= 2;
+    ballMesh.material.emissive.set(ballFire ? '#ff4a00' : '#000000');
+    hist.length = 0;
+    hud();
+    AUD.fire(p);
+  }
+
+  function resolve(hp, swish) {
+    ball.done = true;
+    lastHit = hp.L;
+    ball.v.multiplyScalar(0.55);
+
+    var L = hp.L, right = hp.right;
+    if (lay.mode === 'tap' && lay.boards) {
+      var b = lay.boards[selIdx];
+      L = b.L; right = b.right;
+    }
+
+    hp.netSwing = 0.75;
+    if (right) {
+      var dist = Math.sqrt(hp.x * hp.x + hp.z * hp.z);
+      var pts = (dist < 3.4 ? 2 : 3) + (swish ? 1 : 0);
+      score += pts; streak++;
+      toast('✓ ' + L + ' 正確！+' + pts + (swish ? ' · 空心！' : ''));
+      AUD.swish();
+      burst(new THREE.Vector3(hp.x, hp.y + 0.25, hp.z), 26);
+      popText(new THREE.Vector3(hp.x, hp.y + 0.45, hp.z), '+' + pts + (swish ? ' 空心!' : ''));
+    } else {
+      streak = 0;
+      toast('✗ 呢個係 ' + L + '，正確答案係 B');
+      AUD.wrong();
+    }
+    hud();
+    endShot(right ? 1.3 : 1.7);
+  }
+
+  function resolveMiss() {
+    ball.done = true;
+    streak = 0;
+    hud();
+    toast('✗ 冇中…再嚟一次');
+    AUD.miss();
+    endShot(1.0);
+  }
+
+  var endTimer = 0;
+  function endShot(delay) {
+    phase = 'resolve';
+    clearTimeout(endTimer);
+    endTimer = setTimeout(function () {
+      resetBall();
+      phase = 'aim';
+      locked = false;
+      power = 0;
+    }, Math.max(delay, LOCK) * 1000);
+  }
+
+  /* ==========================================================
+     物理（含穿模防護）。st = {pos, v, done}
+     回傳 null ／ {hit: hp, swish: bool}
+     ========================================================== */
+  function stepPhys(st, h) {
+    var p0x = st.pos.x, p0y = st.pos.y, p0z = st.pos.z;
+    st.v.y -= G * h;
+    st.pos.x += st.v.x * h;
+    st.pos.y += st.v.y * h;
+    st.pos.z += st.v.z * h;
+
+    // 穿框判定：用「上一格→今格」連線同框平面求交點（swept test），每個籃有自己高度
+    if (!st.done && st.v.y < 0) {
+      for (var i = 0; i < hoops.length; i++) {
+        var hp = hoops[i], ry = hp.y;
+        if (p0y > ry && st.pos.y <= ry) {
+          var t = (p0y - ry) / (p0y - st.pos.y);
+          var cx = p0x + (st.pos.x - p0x) * t;
+          var cz = p0z + (st.pos.z - p0z) * t;
+          var dx = cx - hp.x, dz = cz - hp.z;
+          var d = Math.sqrt(dx * dx + dz * dz);
+          if (d < SINK_IN) {
+            st.pos.set(cx, ry, cz);
+            st.done = true;
+            return { hit: hp, swish: d < SINK_SWISH };
+          }
+        }
+      }
+    }
+
+    // 地板
+    if (st.pos.y < BAL_R) {
+      st.pos.y = BAL_R;
+      if (st.v.y < 0) st.v.y = -st.v.y * 0.5;
+      st.v.x *= 0.72; st.v.z *= 0.72;
+      if (st.floorT !== undefined) st.floorT += h;
+      if (Math.abs(st.v.y) < 0.8) st.v.y = 0;
+    }
+    return null;
+  }
+
+  function stepBall(dt) {
+    var rem = dt, r = null;
+    while (rem > 0) {
+      var h = Math.min(SUB, rem);
+      rem -= h;
+      r = stepPhys(ball, h);
+      if (r || ball.done) break;
+    }
+    return r;
+  }
+
+  /* ==========================================================
+     力度計（箭嘴形，多 band 支援）＋ 瞄準視覺
+     ========================================================== */
+  var meterEl, mfillEl, mcurEl, mpctEl, perfEl, perfBar, bandEls = [];
+  (function initMeterDom() {
+    meterEl = $('meter'); mfillEl = $('mfill'); mcurEl = $('mcur'); mpctEl = $('mpct');
+    perfEl = $('mperf'); perfBar = perfEl.firstElementChild;
+    var wrap = $('mbands');
+    for (var i = 0; i < 4; i++) {
+      var el = document.createElement('div');
+      el.className = 'band';
+      var it = document.createElement('i');
+      el.appendChild(it);
+      el.style.display = 'none';
+      wrap.appendChild(el);
+      bandEls.push(el);
+    }
+  })();
+
+  var lastAim = null;
+  function meterBands() {
+    if (!lay) return [];
+    if (lay.mode === 'power') return hoops;
+    return [aimTarget()];
+  }
+
+  function updateMeter() {
+    var bands = meterBands();
+    for (var i = 0; i < bandEls.length; i++) {
+      var el = bandEls[i], hp = bands[i];
+      if (!hp) { el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.bottom = (hp.g0 * 100) + '%';
+      el.style.height = ((hp.g1 - hp.g0) * 100) + '%';
+      el.firstChild.textContent = hp.L;
+    }
+    var single = bands.length === 1;
+    if (single) {
+      var t = bands[0], c = (t.g0 + t.g1) / 2, w = (t.g1 - t.g0) * 0.18;
+      perfEl.style.display = 'block';
+      perfBar.style.bottom = ((c - w) * 100) + '%';
+      perfBar.style.height = (2 * w * 100) + '%';
+    } else perfEl.style.display = 'none';
+
+    mfillEl.style.height = (power * 100) + '%';
+    mcurEl.style.bottom = (power * 100) + '%';
+    meterEl.classList.toggle('on', holding);
+
+    var inGood = false, inPerf = false;
+    if (holding) {
+      for (var k = 0; k < bands.length; k++) {
+        var b = bands[k];
+        if (power > b.g0 && power < b.g1) inGood = true;
+        var cc = (b.g0 + b.g1) / 2, ww = (b.g1 - b.g0) * 0.18;
+        if (power > cc - ww && power < cc + ww) inPerf = true;
+      }
+      mpctEl.textContent = Math.round(power * 100) + '%';
+    }
+    meterEl.classList.toggle('good', inGood);
+    meterEl.classList.toggle('perfect', inPerf);
+
+    var tgt = (lay && lay.mode === 'power') ? null : aimTarget();
+    if (lastAim !== tgt) {
+      for (var j = 0; j < hoops.length; j++) {
+        hoops[j].rimMat.color.set(hoops[j] === tgt ? '#ffe066' : '#ff7a2e');
+      }
+      lastAim = tgt;
+    }
+  }
+
+  /* ==========================================================
+     轉盤（L4）
+     ========================================================== */
+  function updateSpin(dt) {
+    if (!lay || lay.mode !== 'spin' || ball.live) return;
+    lay.spinT += dt * lay.spin;
+    var R = lay.spinR, best = null, bd = 9;
+    for (var i = 0; i < hoops.length; i++) {
+      var hp = hoops[i];
+      var ang = hp.ang0 + lay.spinT;
+      hp.x = Math.sin(ang) * R; hp.z = -Math.cos(ang) * R; hp.yaw = ang; hp.d = R;
+      hp.group.position.set(hp.x, hp.y, hp.z);
+      hp.group.rotation.y = -ang;
+      hp.label.position.set(hp.x + hp.lbl.x, hp.y + hp.lbl.y, hp.z + hp.lbl.z);
+      var a = Math.atan2(Math.sin(ang), Math.cos(ang));
+      if (Math.abs(a) < bd) { bd = Math.abs(a); best = hp; }
+    }
+    if (best) { aimYaw = best.yaw; lay.front = best; }
+  }
+
+  /* ==========================================================
+     街機特效
+     ========================================================== */
+  function popText(pos, txt) {
+    var v = pos.clone().project(cam);
+    var el = document.createElement('div');
+    el.className = 'pop';
+    el.textContent = txt;
+    el.style.left = ((v.x + 1) / 2 * window.innerWidth).toFixed(0) + 'px';
+    el.style.top = ((1 - v.y) / 2 * window.innerHeight).toFixed(0) + 'px';
+    $('pops').appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
+  }
+  function updateTrail() {
+    for (var i = 0; i < trail.length; i++) {
+      var m = trail[i];
+      if (ballFire && ball.live && i < hist.length) {
+        m.visible = true;
+        m.position.copy(hist[hist.length - 1 - i]);
+        m.scale.setScalar(1 - i / trail.length);
+      } else m.visible = false;
+    }
+    if (!ball.live) hist.length = 0;
+  }
+  function updateConfetti(dt) {
+    for (var i = 0; i < conf.length; i++) {
+      var c = conf[i];
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      if (c.life <= 0) { c.m.visible = false; continue; }
+      c.v.y -= 6 * dt;
+      c.m.position.addScaledVector(c.v, dt);
+      c.m.rotation.x += c.spin * dt;
+      c.m.rotation.y += c.spin * 0.7 * dt;
+      c.m.material.opacity = Math.min(1, c.life * 2.2);
+    }
+  }
+  function updateNets(dt) {
+    for (var i = 0; i < hoops.length; i++) {
+      var hp = hoops[i];
+      if (hp.netSwing > 0) {
+        hp.netSwing = Math.max(0, hp.netSwing - dt);
+        var s = hp.netSwing / 0.75;
+        hp.netT += dt * 26;
+        hp.net.scale.set(1 + 0.22 * s * Math.sin(hp.netT),
+                         1 + 0.30 * s * Math.sin(hp.netT + 0.8),
+                         1 + 0.22 * s * Math.sin(hp.netT));
+      }
+    }
+  }
+
+  /* ==========================================================
+     佈局套用 / 相機
+     ========================================================== */
+  function fit(w, h) {
+    w = w || window.innerWidth; h = h || window.innerHeight;
+    var asp = w / h;
+    cam.fov = asp < 0.85 ? 62 : 42;
+    var tv = Math.tan(cam.fov * Math.PI / 360);
+    var needH = lay ? lay.hNeed : 3.3;
+    var lookY = lay ? lay.lookY : 2.35;
+    var minZ = lay ? lay.minZ : -5.2;
+    var vNeed = lay ? Math.max(lay.maxY - lookY, lookY) + 0.4 : 3.5;
+    var distZ = Math.max(needH / (tv * Math.min(asp, 2.2)), vNeed / tv);
+    if (lay && lay.mode === 'spin') {
+      // 轉盤俯瞰：整個圓環連四塊牌都在畫面內
+      var R = lay.spinR || 4.2;
+      var k = Math.max(1, 5.8 / (3.52 * R * tv * asp));   // 直屏要拉遠唔係兩邊籃出框
+      cam.position.set(0, R * 2.9 * k, R * 2.0 * k);
+      cam.lookAt(0, 1.8, 0);
+    } else {
+      cam.position.set(0, 2.45, Math.max(3.2, minZ + distZ));
+      cam.lookAt(0, lookY, -2.4);
+    }
+    cam.aspect = asp;
+    cam.updateProjectionMatrix();
+    if (lay && lay.mode === 'drag') alignLabelRow(0.5);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+  }
+  // 拖動佈局的答案牌排成同一行（四個籃遠近唔同，唔排就會疊住）
+  function alignLabelRow(t) {
+    cam.updateMatrixWorld();
+    var m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
+    var A = m[5] - t * m[7];
+    if (Math.abs(A) < 1e-6) return;
+    hoops.forEach(function (hp) {
+      if (hp.noLabel || !hp.label) return;
+      var p = hp.label.position;
+      p.y = (t * (m[3] * p.x + m[11] * p.z + m[15]) - (m[1] * p.x + m[9] * p.z + m[13])) / A;
+    });
+  }
+  window.addEventListener('resize', function () { fit(); });
+  window.addEventListener('orientationchange', function () { setTimeout(fit, 250); });
+
+  function applyLayout(idx) {
+    curLayout = idx;
+    var L = LAYOUTS[idx];
+
+    clearTimeout(endTimer);
+    locked = false; holding = false; power = 0;
+    hoops.forEach(function (hp) { scene.remove(hp.group); scene.remove(hp.label); disposeObj(hp.group); disposeObj(hp.label); });
+    if (lay && lay.boards) lay.boards.forEach(function (b) { scene.remove(b.mesh); disposeObj(b.mesh); });
+
+    lay = { id: L.id, name: L.name, mode: L.mode, spin: L.spin || 0, spinT: 0, boards: null, spinR: 0, front: null };
+    hoops = L.defs().map(buildHoop);
+    if (L.boards) lay.boards = L.boards().map(buildBoard);
+    if (lay.mode === 'spin' && hoops.length) lay.spinR = hoops[0].d;
+
+    scanZones();
+
+    // 視野需求
+    var hNeed = 3.2, minZ = -5.2, maxY = RIM_Y + 1.0;
+    hoops.forEach(function (hp) {
+      var lx = hp.x + hp.lbl.x, lz = hp.z + hp.lbl.z, ly = hp.y + hp.lbl.y;
+      hNeed = Math.max(hNeed, Math.abs(hp.x) + 1.2, Math.abs(lx) + 0.8);
+      minZ = Math.min(minZ, hp.z - 0.5, lz - 0.3);
+      maxY = Math.max(maxY, ly + 0.5, hp.y + 0.6);
+    });
+    if (lay.boards) lay.boards.forEach(function (b) {
+      hNeed = Math.max(hNeed, Math.abs(b.mesh.position.x) + 0.8);
+      minZ = Math.min(minZ, b.mesh.position.z - 0.3);
+      maxY = Math.max(maxY, b.mesh.position.y + 0.5);
+    });
+    if (lay.mode === 'spin') hNeed = Math.max(hNeed, 5.6);   // 轉盤要把 ±45° 嘅籃都納入畫面
+    lay.hNeed = hNeed; lay.minZ = minZ; lay.maxY = maxY; lay.lookY = maxY * 0.62;
+
+    aimYaw = 0;
+    selIdx = 0;
+    if (lay.boards) selectBoard(0);
+    lastAim = null;
+    resetBall();
+    if (started) phase = 'aim';
+    if (lay.mode === 'spin') updateSpin(0);
+    fit();
+    syncLayoutUI();
+  }
+
+  var layBtns = [];
+  function syncLayoutUI() {
+    layBtns.forEach(function (b, i) { b.classList.toggle('sel', i === curLayout); });
+    var L = LAYOUTS[curLayout];
+    $('layTip').textContent = L.id + '. ' + L.name + ' — ' + L.tip;
+    $('layBtn').textContent = '佈局 ' + L.id + '：' + L.name;
+    $('hint').textContent = QUESTION + ' — ' + L.tip;
+  }
+
+  LAYOUTS.forEach(function (L, i) {
+    var b = document.createElement('button');
+    b.textContent = L.id + ' ' + L.name;
+    b.addEventListener('click', function () { applyLayout(i); });
+    $('lays').appendChild(b);
+    layBtns.push(b);
+  });
+  $('layBtn').addEventListener('click', function () {
+    applyLayout((curLayout + 1) % LAYOUTS.length);
+    toast('佈局：' + LAYOUTS[curLayout].name);
+  });
+
+  /* ==========================================================
+     主迴圈
+     ========================================================== */
+  var last = performance.now();
+  function step(now) {
+    var dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    last = now;
+
+    if (lay && lay.mode === 'spin') updateSpin(dt);
+
+    if (holding) {
+      var held = (now - t0) / 1000;
+      power = held < 0.02 ? 0 : tri(held / POW_PERIOD);
+    }
+    if (ball.live) {
+      var rr = stepBall(dt);
+      if (rr) resolve(rr.hit, rr.swish);
+      ball.t += dt;
+      ballMesh.position.copy(ball.pos);
+      ballMesh.rotation.x -= dt * 9;
+      if (ballFire) {
+        hist.push(ball.pos.clone());
+        if (hist.length > trail.length) hist.shift();
+      }
+      if (!ball.done && (ball.t > 4.6 || ball.floorT > 1.0)) resolveMiss();
+    }
+    updateTrail();
+    updateConfetti(dt);
+    updateNets(dt);
+    updateMeter();
+    for (var li = 0; li < hoops.length; li++) hoops[li].label.quaternion.copy(cam.quaternion);
+    if (lay && lay.boards) lay.boards.forEach(function (b) { b.mesh.quaternion.copy(cam.quaternion); });
+    renderer.render(scene, cam);
+  }
+  function loop(now) {
+    requestAnimationFrame(loop);
+    step(now);
+  }
+
+  /* ==========================================================
+     除錯 / 測試 API
+     ========================================================== */
+  window.__fb = {
+    layouts: function () {
+      return LAYOUTS.map(function (L) { return { id: L.id, name: L.name, mode: L.mode }; });
+    },
+    setLayout: function (n) { applyLayout(n - 1); return curLayout + 1; },
+    zones: function () {
+      return hoops.map(function (h) {
+        return { L: h.L, right: h.right, g0: +h.g0.toFixed(3), g1: +h.g1.toFixed(3) };
+      });
+    },
+    select: function (i) { selectBoard(i); return selIdx; },
+    spinTo: function (rad) { if (lay) { lay.spinT = rad; updateSpin(0); } return lay && lay.front ? lay.front.L : null; },
+    shoot: function (p, yaw) {
+      if (yaw !== undefined) aimYaw = yaw;
+      if (!locked) shoot(p);
+      return { locked: locked, phase: phase };
+    },
+    sim: function (p, yaw) {
+      if (yaw !== undefined) aimYaw = yaw;
+      clearTimeout(endTimer);
+      locked = false; phase = 'aim'; resetBall();
+      var s0 = score;
+      lastHit = null;
+      shoot(p);
+      var guard = 0, r = null;
+      while (!ball.done && guard++ < 900) {
+        r = stepBall(1 / 60);
+        if (r && r.hit) resolve(r.hit, r.swish);
+        ball.t += 1 / 60;
+      }
+      if (!ball.done) resolveMiss();
+      var out = { hitHoop: lastHit, dScore: score - s0, power: +p.toFixed(3) };
+      clearTimeout(endTimer);
+      locked = false; phase = 'aim'; resetBall();
+      return out;
+    },
+    state: function () {
+      return { score: score, shots: shots, streak: streak, phase: phase, aimYaw: aimYaw, power: power,
+               layout: lay ? lay.id : 0, sel: selIdx };
+    },
+    meter: function () {
+      var bands = meterBands();
+      return {
+        on: meterEl.classList.contains('on'),
+        good: meterEl.classList.contains('good'),
+        perfect: meterEl.classList.contains('perfect'),
+        pct: mpctEl.textContent,
+        fill: mfillEl.style.height,
+        bands: bands.map(function (b) { return { L: b.L, g0: +b.g0.toFixed(3), g1: +b.g1.toFixed(3) }; })
+      };
+    },
+    probe: function (w, h) {
+      w = w || window.innerWidth; h = h || window.innerHeight;
+      var v = new THREE.Vector3();
+      function px(x, y, z) {
+        v.set(x, y, z).project(cam);
+        return { x: +((v.x + 1) / 2 * w).toFixed(0), y: +((1 - v.y) / 2 * h).toFixed(0), z: +v.z.toFixed(3) };
+      }
+      function rect(cx, cy, cz, hw, hh) {
+        var tl = px(cx - hw, cy + hh, cz), br = px(cx + hw, cy - hh, cz);
+        return {
+          w: Math.abs(br.x - tl.x), h: Math.abs(br.y - tl.y),
+          cx: +((tl.x + br.x) / 2).toFixed(0), cy: +((tl.y + br.y) / 2).toFixed(0),
+          inView: tl.x > 4 && br.x < w - 4 && tl.y > 4 && br.y < h - 4
+        };
+      }
+      var out = hoops.filter(function (hp) { return !hp.noLabel; }).map(function (hp) {
+        var c = hp.label.position, rim = px(hp.x, hp.y, hp.z);
+        var r = rect(c.x, c.y, c.z, 1.15 / 2, 0.64 / 2);
+        r.L = hp.L; r.rimPx = rim;
+        r.inView = r.inView && rim.y < h - 4 && rim.y > 0;
+        return r;
+      });
+      if (lay && lay.boards) lay.boards.forEach(function (b) {
+        var p = b.mesh.position;
+        var r = rect(p.x, p.y, p.z, 0.5, 0.28);
+        r.L = b.L; r.board = true; out.push(r);
+      });
+      return out;
+    },
+    fitTo: function (w, h) { fit(w, h); return this.probe(w, h); },
+    step: function (now) { step(now); return this.state(); },
+    render: function (frame) {
+      for (var li = 0; li < hoops.length; li++) hoops[li].label.quaternion.copy(cam.quaternion);
+      if (lay && lay.boards) lay.boards.forEach(function (b) { b.mesh.quaternion.copy(cam.quaternion); });
+      if (frame) updateMeter();
+      renderer.render(scene, cam);
+      return true;
+    }
+  };
+
+  $('sq').textContent = QUESTION;
+  applyLayout(0);
+  resetBall();
+  hud();
+  renderer.render(scene, cam);
+
+  $('go').addEventListener('click', function () {
+    AUD.init();
+    $('start').hidden = true;
+    started = true;
+    phase = 'aim';
+    last = performance.now();
+    requestAnimationFrame(loop);
+    setTimeout(function () { toast('按住螢幕蓄力，放手投出'); }, 260);
+  });
+})();
+</script>
+</body>
+</html>
