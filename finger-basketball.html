@@ -28,30 +28,48 @@
   #sound{top:12px}
   #layBtn{top:56px;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-  /* 力度計：箭嘴形（成支箭就係個計），只在按住時出現，畫面正中，由下往上填 */
-  #meter{position:fixed;z-index:6;left:50%;top:50%;width:124px;height:min(44vh,340px);
+  /* 力度計：成支箭就係個充電條（依 Gemini 參考圖）—— 按住時置中，由下往上充，MAX 有火焰 */
+  #meter{position:fixed;z-index:6;left:50%;top:50%;width:132px;height:min(48vh,360px);
     transform:translate(-50%,-50%) scale(.9);opacity:0;transition:opacity .12s,transform .12s;
-    pointer-events:none;filter:drop-shadow(0 0 10px rgba(56,232,255,.55)) drop-shadow(0 6px 14px rgba(0,0,0,.6))}
+    pointer-events:none;filter:drop-shadow(0 0 10px rgba(56,232,255,.45)) drop-shadow(0 6px 14px rgba(0,0,0,.6))}
   #meter.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
-  #mout{position:absolute;inset:0;background:#38e8ff;transform:scale(1.07,1.05);
-    clip-path:polygon(30% 100%,30% 30%,0 30%,50% 0,100% 30%,70% 30%,70% 100%)}
-  #marrow{position:absolute;inset:0;
-    background:rgba(8,6,26,.82);
-    clip-path:polygon(30% 100%,30% 30%,0 30%,50% 0,100% 30%,70% 30%,70% 100%)}
+  #msvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  #mflame{position:absolute;left:50%;top:-6%;width:150%;height:112%;transform:translateX(-50%);opacity:0;
+    pointer-events:none;mix-blend-mode:screen;transition:opacity .12s;
+    background:radial-gradient(ellipse at 50% 45%,rgba(255,170,40,.85),rgba(255,60,10,.45) 45%,transparent 72%)}
+  #meter.perfect #mflame{opacity:1;animation:mflame .26s infinite alternate}
+  @keyframes mflame{from{transform:translateX(-50%) scale(1,.98)}to{transform:translateX(-50%) scale(1.09,1.05)}}
+  #mfillwrap{position:absolute;left:0;right:0;top:7.2%;bottom:14.4%;
+    clip-path:polygon(50% 0,80% 16.3%,65.4% 16.3%,65.4% 99%,34.6% 99%,34.6% 16.3%,20% 16.3%)}
+  #meter.perfect #mfillwrap{filter:drop-shadow(0 0 14px #ff7a2e) saturate(1.35)}
+  #meter.perfect #mfill{background:linear-gradient(to top,#ffb347,#ff5a1e 45%,#ffe066 100%)}
+  #meter.perfect{filter:drop-shadow(0 0 16px #ff8a1f) drop-shadow(0 0 40px rgba(255,90,30,.6))}
   #mfill{position:absolute;left:0;right:0;bottom:0;height:0;
-    background:linear-gradient(to top,#ff8a1f,#ffd84d)}
+    background:linear-gradient(to top,#3ef07a,#c9f04a 34%,#ffe14a 52%,#ff9a2e 76%,#ff3d1e)}
   #mbands,#mperf{position:absolute;inset:0}
-  .band{position:absolute;left:0;right:0;background:rgba(43,184,154,.55);
+  .band{position:absolute;left:0;right:0;background:rgba(43,184,154,.5);
     border-top:2px solid #6ff0cf;border-bottom:2px solid #6ff0cf}
   .band i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-style:normal;
     font-size:12px;font-weight:900;color:#eafff8;text-shadow:0 1px 2px rgba(0,0,0,.9)}
   #mperf{display:none}
   #mperf .pf{position:absolute;left:0;right:0;background:#ffe066;box-shadow:0 0 12px #ffd75e}
-  #mcur{position:absolute;left:0;right:0;height:4px;margin-bottom:-2px;background:#fff;
+  #mcur{position:absolute;left:0;right:0;height:3px;margin-bottom:-1px;background:#fff;opacity:.9;
     box-shadow:0 0 10px #fff}
-  #meter.good #mcur{background:#7dffd9;box-shadow:0 0 14px #7dffd9}
-  #meter.perfect #mcur{background:#ffe066;box-shadow:0 0 18px #ffe066}
-  #mpct{position:absolute;left:0;width:124px;bottom:-26px;text-align:center;color:#fff;
+  #mball{position:absolute;left:50%;width:32px;height:32px;margin:0 0 -16px -16px;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.35' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23ffc06a'/%3E%3Cstop offset='.6' stop-color='%23ef7c1c'/%3E%3Cstop offset='1' stop-color='%23a13f08'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='20' cy='20' r='19' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%233a1a00' stroke-width='2' opacity='.8'%3E%3Cpath d='M1 20h38'/%3E%3Cpath d='M20 1v38'/%3E%3Cpath d='M6 7c7 6 7 20 0 26'/%3E%3Cpath d='M34 7c-7 6-7 20 0 26'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+    filter:drop-shadow(0 0 8px #ff9a2e)}
+  #meter.good #mball{filter:drop-shadow(0 0 10px #7dffd9)}
+  #meter.perfect #mball{filter:drop-shadow(0 0 12px #fff) drop-shadow(0 0 26px #ffb347)}
+  #mlab{position:absolute;right:-10px;transform:translateY(50%) rotate(-8deg);font-size:13px;font-weight:900;
+    letter-spacing:1px;color:#ffe066;text-shadow:0 0 8px #ff8a1f,0 2px 3px #000;white-space:nowrap}
+  #mcap{position:absolute;left:-14px;top:-22px;transform:rotate(-10deg);font-size:13px;font-weight:900;
+    letter-spacing:1px;color:#7df3ff;opacity:.85;text-shadow:0 0 10px #38e8ff,0 2px 4px #000;transition:opacity .1s}
+  #mmax{position:absolute;left:50%;top:-32px;transform:translateX(-50%) rotate(-6deg) scale(.9);opacity:0;
+    font-size:26px;font-weight:900;letter-spacing:1px;color:#ffe066;white-space:nowrap;
+    text-shadow:0 0 14px #ff5a1e,0 0 28px #ff8a1f,0 2px 4px #000;transition:opacity .1s,transform .1s}
+  #meter.perfect #mcap{opacity:0}
+  #meter.perfect #mmax{opacity:1;transform:translateX(-50%) rotate(-6deg) scale(1.1)}
+  #mpct{position:absolute;left:50%;transform:translateX(-50%);width:124px;bottom:-26px;text-align:center;color:#fff;
     font-weight:900;font-size:19px;text-shadow:0 2px 4px rgba(0,0,0,.8)}
 
   #hint{left:50%;bottom:14px;transform:translateX(-50%);background:var(--panel);
@@ -105,13 +123,34 @@
 <button class="hud" id="layBtn">佈局</button>
 
 <div id="meter" aria-hidden="true">
-  <div id="mout"></div>
-  <div id="marrow">
+  <svg id="msvg" viewBox="0 0 120 360" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <linearGradient id="mpg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#3a2a72"/><stop offset="1" stop-color="#150d2e"/>
+      </linearGradient>
+      <filter id="mnf" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="2.2" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <path d="M60 6 L110 64 L86 64 L86 314 L34 314 L34 64 L10 64 Z" fill="url(#mpg)" stroke="#6f5ce6" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M60 26 L98 70 L80 70 L80 308 L40 308 L40 70 L22 70 Z" fill="#080616" stroke="#38e8ff" stroke-width="3" stroke-linejoin="round" filter="url(#mnf)"/>
+    <path d="M47 96 L47 296" stroke="#2f6d96" stroke-width="7" stroke-dasharray="3 18"/>
+    <path d="M73 96 L73 296" stroke="#2f6d96" stroke-width="7" stroke-dasharray="3 18"/>
+    <ellipse cx="60" cy="322" rx="27" ry="7" fill="none" stroke="#ff7a2e" stroke-width="4"/>
+    <path d="M36 326 L43 351 M49 328 L52 351 M60 329 L60 351 M71 328 L68 351 M84 326 L77 351 M38 341 Q60 348 82 341" stroke="#bfeaff" stroke-width="2" fill="none" opacity=".7"/>
+  </svg>
+  <div id="mflame"></div>
+  <div id="mfillwrap">
     <div id="mfill"></div>
     <div id="mbands"></div>
     <div id="mperf"><div class="pf"></div></div>
     <div id="mcur"></div>
+    <div id="mball"></div>
   </div>
+  <div id="mlab">POWER</div>
+  <div id="mcap">CHARGE</div>
+  <div id="mmax">MAX!!</div>
   <div id="mpct">0%</div>
 </div>
 
@@ -408,7 +447,7 @@
 
   /* ---------- 籃框 / 目標牌 ---------- */
   var hoops = [];
-  var lay = null, curLayout = 0;
+  var lay = null, curLayout = 4;   // 預設佈局 5（2 近 2 遠）
 
   function buildHoop(def) {
     var ans = ANSWERS[def.ai];
@@ -776,9 +815,10 @@
   /* ==========================================================
      力度計（箭嘴形，多 band 支援）＋ 瞄準視覺
      ========================================================== */
-  var meterEl, mfillEl, mcurEl, mpctEl, perfEl, perfBar, bandEls = [];
+  var meterEl, mfillEl, mcurEl, mpctEl, perfEl, perfBar, mballEl, mlabEl, bandEls = [];
   (function initMeterDom() {
     meterEl = $('meter'); mfillEl = $('mfill'); mcurEl = $('mcur'); mpctEl = $('mpct');
+    mballEl = $('mball'); mlabEl = $('mlab');
     perfEl = $('mperf'); perfBar = perfEl.firstElementChild;
     var wrap = $('mbands');
     for (var i = 0; i < 4; i++) {
@@ -819,6 +859,8 @@
 
     mfillEl.style.height = (power * 100) + '%';
     mcurEl.style.bottom = (power * 100) + '%';
+    mballEl.style.bottom = (power * 100) + '%';
+    mlabEl.style.bottom = (14.4 + power * 78.4) + '%';
     meterEl.classList.toggle('on', holding);
 
     var inGood = false, inPerf = false;
@@ -1156,7 +1198,7 @@
   };
 
   $('sq').textContent = QUESTION;
-  applyLayout(0);
+  applyLayout(curLayout);
   resetBall();
   hud();
   renderer.render(scene, cam);
