@@ -498,29 +498,46 @@
     var A = { L: [0, 0, 0], R: [0, 0, 0] };
     var P = new THREE.Vector3();
     var shT = -1, shW = 0, shRet = -1, shJump = 0;
+    // 接球動畫：波由最後位置弧線彈返手，雙手追住個波，身體沉一沉緩衝
+    var catchT = -1, catchFrom = new THREE.Vector3(), catchPos = new THREE.Vector3();
+    var C_DUR = 0.55;
 
     function update(dt, aim, pw, live) {
       if (shT >= 0) {
         shT += dt;
         shJump = 0.17 * Math.sin(Math.PI * clamp(shT / 0.42, 0, 1));  // 起跳→落地
-        if (shT < 0.15) { shW = shT / 0.15; shRet = -1; }            // 0→1 伸展
+        if (shT < 0.15) { shW = ease01(clamp(shT / 0.15, 0, 1)); shRet = -1; }   // 0→1 伸展
         else if (live) { shW = 1; shRet = -1; }                      // 飛緊：保持 follow-through
         else {
           if (shRet < 0) shRet = 0;
           shRet += dt;
-          shW = 1 - clamp(shRet / 0.35, 0, 1);                       // 收手返持球
-          if (shRet >= 0.35) { shT = -1; shW = 0; }
+          shW = 1 - ease01(clamp(shRet / 0.50, 0, 1));               // 收手（ease in-out）
+          if (shRet >= 0.50) { shT = -1; shW = 0; }
         }
       } else { shW = 0; shJump = 0; }
+
+      var u = 1;
+      if (catchT >= 0) {
+        catchT += dt;
+        u = clamp(catchT / C_DUR, 0, 1);
+        var e = 1 - Math.pow(1 - u, 3);                       // ease-out：快入慢停
+        catchPos.lerpVectors(catchFrom, REL, e);
+        catchPos.y += Math.sin(Math.PI * e) * 0.30;           // 拋物線弧
+        ballMesh.position.copy(catchPos);
+        ballMesh.rotation.x -= dt * 5;
+        if (u >= 1) { catchT = -1; ballMesh.position.copy(REL); }
+      }
       root.position.y = shJump;
       root.rotation.y = -aim;
 
-      var crouch = 0.05 * pw * (1 - shW);            // 蓄力時屈膝沉髖
+      // 接球時身體沉一沉（緩衝）
+      var cush = catchT >= 0 ? Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1)) * 0.05 : 0;
+      var crouch = 0.05 * pw * (1 - shW) + cush;     // 蓄力時屈膝沉髖
       upper.position.y = -crouch;
       head.rotation.x = -0.16 * shW;                  // 出手時台頭
 
-      // 持球目標：波喺 REL，換去人物 local 座標
-      P.copy(REL).sub(root.position).applyAxisAngle(UP, aim);
+      // 持球目標：接球動畫期間跟住個波，否則喺 REL
+      P.copy(catchT >= 0 ? catchPos : REL).sub(root.position).applyAxisAngle(UP, aim);
       var syA = 1.38 - crouch;
       A.L = solve(-1, syA, P.x - 0.082, P.y - 0.02, P.z);
       A.R = solve(1, syA, P.x + 0.082, P.y - 0.02, P.z);
@@ -537,7 +554,8 @@
     }
 
     return {
-      fire: function () { shT = 0; shRet = -1; shW = 0; },
+      fire: function () { shT = 0; shRet = -1; shW = 0; catchT = -1; },
+      catchFrom: function (v) { catchT = 0; catchFrom.copy(v); },
       update: update
     };
   })();
@@ -690,6 +708,7 @@
     live: false, done: false, t: 0, floorT: 0
   };
   function resetBall() {
+    if (ball.live && started) shooter.catchFrom(ball.pos);   // 球飛完 → 弧線接返
     ball.pos.copy(REL);
     ball.v.set(0, 0, 0);
     ball.live = false; ball.done = false; ball.t = 0; ball.floorT = 0;
