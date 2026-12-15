@@ -365,6 +365,10 @@
   var scene = new THREE.Scene();
   scene.background = null;   // 透明：等 CSS 嘅漫畫天空透出嚟
   var cam = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+  // 相機：瞄準位（camAim）／跳投位（camShot：沿視線拉後，見到成個人由腳到手指）
+  var camAim = { p: new THREE.Vector3(), l: new THREE.Vector3() };
+  var camShot = { p: new THREE.Vector3(), l: new THREE.Vector3() };
+  var camW = 0, camLook = new THREE.Vector3();
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8aa0, 0.55));
   var sun = new THREE.DirectionalLight(0xffffff, 0.45);
@@ -1140,11 +1144,18 @@
       var R = lay.spinR || 4.2;
       var k = Math.max(1, 5.8 / (3.52 * R * tv * asp));   // 直屏要拉遠唔係兩邊籃出框
       cam.position.set(0, R * 2.9 * k, R * 2.0 * k);
-      cam.lookAt(0, 1.8, 0);
+      camAim.l.set(0, 1.8, 0);
     } else {
       cam.position.set(0, 2.45, Math.max(3.2, minZ + distZ));
-      cam.lookAt(0, lookY, -2.4);
+      camAim.l.set(0, lookY, -2.4);
     }
+    cam.lookAt(camAim.l);
+    camAim.p.copy(cam.position);
+    // 跳投位：沿視線向後拉 2.0m（擴闊構圖 → 見到腳、跳起、follow-through 全程）
+    camShot.p.copy(camAim.p).sub(camAim.l).normalize().multiplyScalar(2.4).add(camAim.p);
+    camShot.l.copy(camAim.l);
+    camShot.l.y -= 0.35;
+    camW = 0;
     cam.aspect = asp;
     cam.updateProjectionMatrix();
     if (lay && lay.mode === 'drag') alignLabelRow(0.5);
@@ -1220,6 +1231,18 @@
     toast('佈局：' + LAYOUTS[curLayout].name);
   });
 
+  /* 跳投鏡頭：出手→球飛緊嘅期間，相機沿視線拉後，睇到成個人嘅完整跳投動作 */
+  function ease01(t) { return t * t * (3 - 2 * t); }
+  function updateCam(dt) {
+    var tgt = (phase === 'flight' && ball.live) ? 1 : 0;
+    var d = dt / 0.30;
+    camW = tgt > camW ? Math.min(tgt, camW + d) : Math.max(tgt, camW - d);
+    var e = ease01(camW);
+    cam.position.lerpVectors(camAim.p, camShot.p, e);
+    camLook.lerpVectors(camAim.l, camShot.l, e);
+    cam.lookAt(camLook);
+  }
+
   /* ==========================================================
      主迴圈
      ========================================================== */
@@ -1251,6 +1274,7 @@
     updateNets(dt);
     updateMeter();
     shooter.update(dt, aimYaw, power, ball.live);
+    updateCam(dt);
     for (var li = 0; li < hoops.length; li++) hoops[li].label.quaternion.copy(cam.quaternion);
     if (lay && lay.boards) lay.boards.forEach(function (b) { b.mesh.quaternion.copy(cam.quaternion); });
     renderer.render(scene, cam);
