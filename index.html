@@ -108,6 +108,38 @@
   #scan{position:fixed;inset:0;z-index:8;pointer-events:none;
     background:repeating-linear-gradient(to bottom,rgba(255,255,255,.045) 0 1px,transparent 1px 3px),
       radial-gradient(circle at 50% 50%,transparent 58%,rgba(3,2,12,.55))}
+
+  /* ===== 漫畫風 skin（Ultimate Spider-Man PS2）：粗黑線、平塗高飽和、半調點、硬陰影 ===== */
+  body{background:
+      radial-gradient(circle at 50% 26%, #ffe14a 0 14%, rgba(255,225,74,0) 58%),
+      repeating-conic-gradient(from 0deg at 50% 28%, rgba(255,255,255,.16) 0 4deg, rgba(255,255,255,0) 4deg 8deg),
+      linear-gradient(#ff7a1c, #e2331c 52%, #6d1a8c);
+    background-attachment:fixed}
+  #cv{filter:saturate(1.1) contrast(1.05)}
+  #scan{background:radial-gradient(circle, rgba(13,13,20,.30) 1.1px, rgba(13,13,20,0) 1.5px) 0 0/6px 6px,
+      radial-gradient(circle at 50% 50%, rgba(13,13,20,0) 52%, rgba(13,13,20,.62))}
+  #score,#sound,#layBtn,#hint,#toast{background:#fff8e6;color:#101018;border:3px solid #101018;
+    border-radius:0;box-shadow:4px 4px 0 #101018;text-shadow:none;font-weight:900}
+  #score{transform:skewX(-3deg)}
+  #score b{color:#e8281f;text-shadow:none}
+  #meta{color:#101018;border-left:3px solid #101018}
+  #hint{background:#fff;color:#101018}
+  #toast{background:#ffd400;color:#101018}
+  #mmax{color:#fff;text-shadow:3px 3px 0 #101018;-webkit-text-stroke:2px #101018}
+  #mcap{color:#fff;text-shadow:2px 2px 0 #101018}
+  .pop{color:#ffd400;text-shadow:4px 4px 0 #101018}
+  #start{background:
+      radial-gradient(circle at 50% 30%, #ffe14a 0 12%, rgba(255,225,74,0) 56%),
+      repeating-conic-gradient(from 0deg at 50% 32%, rgba(255,255,255,.18) 0 4deg, rgba(255,255,255,0) 4deg 8deg),
+      linear-gradient(#ff7a1c, #e2331c 52%, #6d1a8c);color:#101018}
+  #start>div{background:#fff8e6;border:4px solid #101018;box-shadow:10px 10px 0 #101018;
+    padding:26px 30px;max-width:520px;transform:rotate(-1.2deg)}
+  #start h1{color:#101018;text-shadow:4px 4px 0 #ffd400}
+  #start .q{color:#e8281f;text-shadow:none;font-weight:900}
+  #start p{color:#2a2a36;font-weight:700}
+  #start button.go{background:#e8281f;color:#fff;border:3px solid #101018;border-radius:0;
+    box-shadow:5px 5px 0 #101018;text-shadow:none}
+  #start button.go:active{transform:translate(3px,3px);box-shadow:2px 2px 0 #101018}
 </style>
 </head>
 <body>
@@ -326,39 +358,45 @@
      場景
      ========================================================== */
   var cv = $('cv');
-  var renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  var renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // 五年前 iPad 要限 DPR
   renderer.outputEncoding = THREE.sRGBEncoding;
 
   var scene = new THREE.Scene();
-  scene.background = new THREE.Color('#080620');
+  scene.background = null;   // 透明：等 CSS 嘅漫畫天空透出嚟
   var cam = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
 
-  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x1a1240, 0.72));
-  var sun = new THREE.DirectionalLight(0xffffff, 0.62);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8aa0, 0.55));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.45);
   sun.position.set(4, 9, 6);
   scene.add(sun);
-  var fill = new THREE.DirectionalLight(0xff86c8, 0.35);
+  var fill = new THREE.DirectionalLight(0xffd0a0, 0.12);
   fill.position.set(-5, 4, -6);
   scene.add(fill);
 
-  // 地板（街機紫藍）+ 霓虹網格
-  var floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(80, 80),
-    new THREE.MeshLambertMaterial({ color: '#0a0722' })
-  );
+  /* ---------- 漫畫風（Ultimate Spider-Man PS2）：卡通平塗 + 粗黑墨外框 ---------- */
+  function toon(color, map) { return new THREE.MeshToonMaterial({ color: color, map: map || null }); }
+  function ink(mesh, s) {
+    var o = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: 0x0d0d14, side: THREE.BackSide }));
+    o.scale.setScalar(s || 1.14);
+    mesh.add(o);
+    return mesh;
+  }
+
+  // 地板：漫畫球場（藍）+ 黑墨線
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), toon('#2a49d6'));
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
-  var grid = new THREE.GridHelper(80, 40, 0x8ff4ff, 0x3fc8f0);
+  var grid = new THREE.GridHelper(80, 40, 0x0d0d14, 0x0d0d14);
   grid.material.transparent = true;
-  grid.material.opacity = 0.8;
+  grid.material.opacity = 0.32;
   grid.position.y = 0.02;
   scene.add(grid);
 
-  // 球場中線圈（純裝飾，提供距離感）
+  // 球場中線圈（黃色漫畫 burst）
   var ringDeco = new THREE.Mesh(
     new THREE.RingGeometry(0.55, 0.60, 40),
-    new THREE.MeshBasicMaterial({ color: '#38e8ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: '#ffd400', transparent: true, opacity: 0.9, side: THREE.DoubleSide })
   );
   ringDeco.rotation.x = -Math.PI / 2;
   ringDeco.position.set(0, 0.01, -2.0);
@@ -366,25 +404,16 @@
 
   // 射手（第三身：睇到自己出手）
   (function shooter() {
-    var body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17, 0.20, 1.0, 12),
-      new THREE.MeshLambertMaterial({ color: '#3348d8', emissive: '#101a5a' })
-    );
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.20, 1.0, 12), toon('#d81b1b'));
     body.position.set(0, 0.72, 0.30);
-    scene.add(body);
-    var head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.15, 14, 10),
-      new THREE.MeshLambertMaterial({ color: '#d9a06a' })
-    );
+    scene.add(ink(body));
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), toon('#d08a45'));
     head.position.set(0, 1.36, 0.30);
-    scene.add(head);
-    var arm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8),
-      new THREE.MeshLambertMaterial({ color: '#3348d8', emissive: '#101a5a' })
-    );
+    scene.add(ink(head));
+    var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8), toon('#d81b1b'));
     arm.position.set(0, 1.55, 0.16);
     arm.rotation.x = -0.9;
-    scene.add(arm);
+    scene.add(ink(arm));
   })();
 
   /* ---------- 籃板文字貼圖（CanvasTexture，唔嵌字型檔）---------- */
@@ -393,28 +422,25 @@
     var c = document.createElement('canvas');
     c.width = 512; c.height = 284;
     var x = c.getContext('2d');
-    var r = 34;
-    x.beginPath();
-    x.moveTo(r, 0); x.lineTo(512 - r, 0); x.quadraticCurveTo(512, 0, 512, r);
-    x.lineTo(512, 284 - r); x.quadraticCurveTo(512, 284, 512 - r, 284);
-    x.lineTo(r, 284); x.quadraticCurveTo(0, 284, 0, 284 - r);
-    x.lineTo(0, r); x.quadraticCurveTo(0, 0, r, 0);
-    x.closePath();
-    x.fillStyle = '#120e2e'; x.fill();
-    x.lineWidth = 10; x.strokeStyle = '#38e8ff'; x.stroke();
-    x.beginPath(); x.arc(52, 50, 34, 0, Math.PI * 2);
-    x.fillStyle = '#ff3d9a'; x.fill();
-    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = '800 44px ' + FONT;
-    x.fillText(letter, 52, 53);
+    // 漫畫牌：紙白底 + 半調網點 + 粗黑邊 + 黑底黃字字母圓章
+    x.fillStyle = '#fff8e6'; x.fillRect(0, 0, 512, 284);
+    x.fillStyle = 'rgba(16,16,24,.09)';
+    for (var yy = 10; yy < 284; yy += 12) for (var xx = 8; xx < 512; xx += 12) {
+      x.beginPath(); x.arc(xx + ((yy / 12) % 2 ? 6 : 0), yy, 2.1, 0, 6.2832); x.fill();
+    }
+    x.lineWidth = 14; x.strokeStyle = '#101018'; x.strokeRect(7, 7, 498, 270);
+    x.beginPath(); x.arc(60, 58, 40, 0, Math.PI * 2); x.fillStyle = '#101018'; x.fill();
+    x.fillStyle = '#ffd400'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = '900 46px ' + FONT;
+    x.fillText(letter, 60, 62);
     var size = 150;
-    x.font = '800 ' + size + 'px ' + FONT;
+    x.font = '900 ' + size + 'px ' + FONT;
     while (x.measureText(text).width > 340 && size > 44) {
       size -= 4;
-      x.font = '800 ' + size + 'px ' + FONT;
+      x.font = '900 ' + size + 'px ' + FONT;
     }
-    x.fillStyle = '#fff5d8';
-    x.fillText(text, 288, 148);
+    x.fillStyle = '#101018';
+    x.fillText(text, 292, 148);
     var t = new THREE.CanvasTexture(c);
     t.anisotropy = 4;
     return t;
@@ -452,22 +478,22 @@
     g.rotation.y = -yaw;
     scene.add(g);
 
-    hp.rimMat = new THREE.MeshLambertMaterial({ color: '#ff7a2e', emissive: '#ff4a00' });
+    hp.rimMat = toon('#ff5a00');
     var rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, 0.018, 8, 26), hp.rimMat);
     rim.rotation.x = -Math.PI / 2;
     g.add(rim);
 
-    hp.netMat = new THREE.MeshBasicMaterial({ color: '#8ff2ff', wireframe: true, transparent: true, opacity: 0.55 });
+    hp.netMat = new THREE.MeshBasicMaterial({ color: '#fff8e6', wireframe: true, transparent: true, opacity: 0.85 });
     var net = new THREE.Mesh(new THREE.CylinderGeometry(RIM_R * 0.96, RIM_R * 0.55, 0.40, 14, 2, true), hp.netMat);
     net.position.y = -0.205;
     g.add(net);
     hp.net = net;
 
-    var matPole = new THREE.MeshLambertMaterial({ color: '#3a3170' });
+    var matPole = toon('#fff8e6');
     var poleH = Math.max(0.4, hp.y);
     var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, poleH, 10), matPole);
     pole.position.set(0, -poleH / 2, -0.32);
-    g.add(pole);
+    g.add(ink(pole, 1.35));
     var arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.32), matPole);
     arm.position.set(0, -0.02, -0.16);
     g.add(arm);
@@ -495,11 +521,44 @@
   }
 
   /* ---------- 球 / 火球尾 / 彩紙 ---------- */
+  // 程序化籃球貼圖：橙皮顆粒 + 四條大圓縫線（赤道、子午線、±45°斜圓）
+  function makeBallTexture() {
+    var W = 1024, H = 512, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d');
+    g.fillStyle = '#d9601f'; g.fillRect(0, 0, W, H);
+    for (var i = 0; i < 9000; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(255,170,90,.18)' : 'rgba(90,30,0,.16)';
+      g.beginPath(); g.arc(Math.random() * W, Math.random() * H, Math.random() * 1.8 + 0.4, 0, 6.2832); g.fill();
+    }
+    function cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+    function seam(n) {
+      var L = Math.hypot(n[0], n[1], n[2]); n = [n[0]/L, n[1]/L, n[2]/L];
+      var u = cross(n, Math.abs(n[1]) < 0.9 ? [0,1,0] : [1,0,0]);
+      var ul = Math.hypot(u[0], u[1], u[2]) || 1; u = [u[0]/ul, u[1]/ul, u[2]/ul];
+      var v = cross(n, u), prev = null;
+      g.beginPath();
+      for (var k = 0; k <= 360; k++) {
+        var t = k * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
+        var p = [u[0]*ct + v[0]*st, u[1]*ct + v[1]*st, u[2]*ct + v[2]*st];
+        var px = (Math.atan2(p[0], p[2]) / (2*Math.PI) + 0.5) * W;
+        var py = (0.5 - Math.asin(clamp(p[1], -1, 1)) / Math.PI) * H;
+        if (prev === null || Math.abs(px - prev) > W / 2) { if (prev !== null) g.stroke(); g.beginPath(); g.moveTo(px, py); }
+        else g.lineTo(px, py);
+        prev = px;
+      }
+      g.lineWidth = 13; g.lineCap = 'round'; g.strokeStyle = '#2a1103'; g.stroke();
+    }
+    [[0,1,0],[1,0,0],[0,1,1],[0,1,-1]].forEach(seam);
+    var tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    return tex;
+  }
   var ballMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(BAL_R, 24, 18),
-    new THREE.MeshLambertMaterial({ color: '#e2762a' })
+    new THREE.SphereGeometry(BAL_R, 32, 24),
+    toon('#ffffff', makeBallTexture())
   );
-  scene.add(ballMesh);
+  scene.add(ink(ballMesh, 1.16));
 
   var ball = {
     pos: new THREE.Vector3(), v: new THREE.Vector3(),
@@ -864,7 +923,7 @@
     var tgt = (lay && lay.mode === 'power') ? null : aimTarget();
     if (lastAim !== tgt) {
       for (var j = 0; j < hoops.length; j++) {
-        hoops[j].rimMat.color.set(hoops[j] === tgt ? '#ffe066' : '#ff7a2e');
+        hoops[j].rimMat.color.set(hoops[j] === tgt ? '#ffd400' : '#ff5a00');
       }
       lastAim = tgt;
     }
