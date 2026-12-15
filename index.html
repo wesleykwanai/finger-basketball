@@ -29,7 +29,7 @@
   #layBtn{top:56px;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   /* 力度計：成支箭就係個充電條（依 Gemini 參考圖）—— 按住時置中，由下往上充，MAX 有火焰 */
-  #meter{position:fixed;z-index:6;left:50%;top:50%;width:132px;height:min(48vh,360px);
+  #meter{position:fixed;z-index:6;left:50%;top:50%;width:min(32vw,216px);height:min(58vh,480px);
     transform:translate(-50%,-50%) scale(.9);opacity:0;transition:opacity .12s,transform .12s;
     pointer-events:none;filter:drop-shadow(0 0 10px rgba(56,232,255,.45)) drop-shadow(0 6px 14px rgba(0,0,0,.6))}
   #meter.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
@@ -118,8 +118,7 @@
       linear-gradient(#ff7a1c, #e2331c 52%, #6d1a8c);
     background-attachment:fixed}
   #cv{filter:saturate(1.1) contrast(1.05)}
-  #scan{background:radial-gradient(circle, rgba(13,13,20,.30) 1.1px, rgba(13,13,20,0) 1.5px) 0 0/6px 6px,
-      radial-gradient(circle at 50% 50%, rgba(13,13,20,0) 52%, rgba(13,13,20,.62))}
+  #scan{background:radial-gradient(circle at 50% 46%, rgba(13,13,20,0) 62%, rgba(13,13,20,.5))}
   #score,#sound,#layBtn,#hint,#toast{background:#fff8e6;color:#101018;border:3px solid #101018;
     border-radius:0;box-shadow:4px 4px 0 #101018;text-shadow:none;font-weight:900}
   #score{transform:skewX(-3deg)}
@@ -142,6 +141,12 @@
   #start button.go{background:#e8281f;color:#fff;border:3px solid #101018;border-radius:0;
     box-shadow:5px 5px 0 #101018;text-shadow:none}
   #start button.go:active{transform:translate(3px,3px);box-shadow:2px 2px 0 #101018}
+  #mpush{position:absolute;left:50%;transform:translateX(-50%);bottom:-58px;white-space:nowrap;
+    font-weight:900;font-size:15px;color:#fff8e6;text-shadow:2px 3px 0 #101018}
+  /* iPad／手機：只准直向 */
+  #rotate{display:none;position:fixed;inset:0;z-index:30;background:#101018;color:#fff8e6;
+    place-items:center;text-align:center;font-weight:900;font-size:22px;line-height:1.9;padding:24px}
+  @media (orientation:landscape) and (pointer:coarse){ #rotate{display:grid} }
 </style>
 </head>
 <body>
@@ -181,18 +186,21 @@
   <div id="mcap">CHARGE</div>
   <div id="mmax">MAX!!</div>
   <div id="mpct">0%</div>
+  <div id="mpush">↑ 推</div>
 </div>
 
-<div class="hud" id="hint">按住蓄力，左右拖動揀籃，放手投出</div>
+<div class="hud" id="hint">按住蓄力，左右拖動揀籃，向上推手指投出</div>
 <div class="hud" id="toast"></div>
 <div id="pops"></div>
 <div id="scan"></div>
 
+<div id="rotate"><div><div style="font-size:44px">📱</div>請將裝置<b>豎直</b><br>直向遊玩</div></div>
+
 <div id="start"><div>
   <h1>手指籃球</h1>
   <div class="q" id="sq">12 × 3 = ?</div>
-  <p>按住螢幕蓄力 · 放手投籃</p>
-  <p>投中正確答案的籃 3 分，空心再 +1</p>
+  <p>按住螢幕蓄力 · 左右拖瞄準 · <b>向上推手指</b>投籃</p>
+  <p>投中正確答案的籃得分：空心 +1、PERFECT +1、連中 3 球 🔥 +2</p>
   <button class="go" id="go">開始</button>
 </div></div>
 
@@ -207,13 +215,14 @@
      可調常數 —— 手感全部集中喺呢度，唔使喺 code 裡面搵
      ========================================================== */
   var G = 9.8;                          // 重力
-  var BAL_R = 0.06;                     // 球半徑（米）
-  var RIM_R = 0.24;                     // 籃框半徑
-  var RIM_Y = 3.05;                     // 框高
-  var REL = new THREE.Vector3(0, 1.75, 0.10);  // 出手點
+  var BAL_R = 0.12;                     // 球半徑（米）＝真籃球直徑 24cm
+  var RIM_R = 0.225;                    // 籃框內半徑（真框直徑 45cm）
+  var RIM_Y = 3.05;                     // 框高（真高 3.05m）
+  var REL = new THREE.Vector3(0, 2.05, 0.10);  // 出手點（1.9m 球員跳投出手高度）
   var ELEV = 52 * Math.PI / 180;        // 固定仰角（力度是唯一變數）
-  var V_MIN = 6.3, V_MAX = 8.4;         // 力度 0→1 對應初速
-  var POW_PERIOD = 1.3;                 // 力度計半週期（秒／轉）
+  var V_MIN = 6.05, V_MAX = 8.3;        // 力度 0→1 對應初速
+  var POW_PERIOD = 0.95;                // 力度計半週期（秒／轉）
+  var PUSH_FRAC = 0.03;                 // 手指向上推幾多（畫面高度比例）就出手
   var YAW_MAX = 36 * Math.PI / 180;     // 左右瞄準上限（等距弧用到 ±30°）
   var LOCK = 0.55;                      // 出手後鎖輸入（秒）
   var MIN_HOLD = 0.12;                  // 短過此值＝誤按，唔出手
@@ -221,14 +230,33 @@
   var SINK_SWISH = RIM_R - BAL_R * 0.95;// 空心（完全冇擦框）
   var SUB = 1 / 240;                    // 物理子步
 
-  /* 題目（階段一只做示範題，第 2 階段才接題庫＋洗牌） */
-  var QUESTION = '12 × 3 = ?';
-  var ANSWERS = [
-    { L: 'A', txt: '32', right: false },
-    { L: 'B', txt: '36', right: true  },
-    { L: 'C', txt: '39', right: false },
-    { L: 'D', txt: '42', right: false }
-  ];
+  /* 題目自動生成：乘數表／兩位加／兩位減，四個選項隨機排（每答中一球換題） */
+  var QUESTION = '', ANSWERS = [];
+  function makeQuestion() {
+    var k = Math.random(), q, a, b, ans;
+    if (k < 0.60) {
+      a = 2 + Math.floor(Math.random() * 11); b = 2 + Math.floor(Math.random() * 8);
+      q = a + ' × ' + b; ans = a * b;
+    } else if (k < 0.85) {
+      a = 13 + Math.floor(Math.random() * 78); b = 13 + Math.floor(Math.random() * 78);
+      q = a + ' + ' + b; ans = a + b;
+    } else {
+      a = 42 + Math.floor(Math.random() * 60); b = 9 + Math.floor(Math.random() * (a - 20));
+      q = a + ' − ' + b; ans = a - b;
+    }
+    var opts = [ans], st = [1, 2, 3, 4, 5, 9, 10, -1, -2, -3, -4, -10], guard = 0;
+    while (opts.length < 4 && guard++ < 80) {
+      var v = ans + st[Math.floor(Math.random() * st.length)];
+      if (v > 0 && opts.indexOf(v) < 0) opts.push(v);
+    }
+    while (opts.length < 4) opts.push(ans + opts.length * 2 + 1);
+    for (var i = opts.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t2 = opts[i]; opts[i] = opts[j]; opts[j] = t2;
+    }
+    QUESTION = q + ' = ?';
+    ANSWERS = opts.map(function (v, i) { return { L: 'ABCD'[i], txt: String(v), right: v === ans }; });
+  }
+  makeQuestion();
 
   function at(d, deg) { var a = deg * Math.PI / 180; return { x: Math.sin(a) * d, z: -Math.cos(a) * d }; }
   function ring(r, angles) {
@@ -267,7 +295,7 @@
       tip: '得一個籃；點答案牌揀答案，再按住蓄力投籃。',
       defs: function () { return [ { ai: 1, x: 0, z: -4.0, noLabel: true } ]; },
       boards: function () {
-        return [-1.95, -0.65, 0.65, 1.95].map(function (x, i) { return { ai: i, x: x, y: 4.15, z: -4.0 }; });
+        return [-2.15, -0.72, 0.72, 2.15].map(function (x, i) { return { ai: i, x: x, y: 4.15, z: -4.0 }; });
       } },
     { id: 7, name: '垂直四層', mode: 'power',
       tip: '四個籃垂直疊起；冇得揀，力度決定入邊層。',
@@ -491,8 +519,9 @@
     scene.add(root);
 
     var SKIN = toon('#e8a165'), JERSEY = toon('#d81b1b'), SHORTS = toon('#1c3fa8'),
-        SHOE = toon('#fff8e6'), HAIR = toon('#221812');
-    var L1 = 0.29, L2 = 0.25;             // 上臂／前臂長
+        SHOE = toon('#fff8e6'), HAIR = toon('#221812'), TRIM = toon('#fff8e6');
+    var L1 = 0.31, L2 = 0.27;             // 上臂／前臂長（1.9m 成年球員比例）
+    var SH_X = 0.215, SH_Y = 1.52;        // 肩關節：半肩寬／高度
 
     function add(geo, mat, x, y, z, parent, s) {
       var m = new THREE.Mesh(geo, mat);
@@ -502,63 +531,72 @@
       return m;
     }
 
-    // 腳、小腿（畫面下緣只見膝頭以上，但照做齊）
+    // 下肢（膝頭以下）：大腿、小腿、襪、鞋
     [-1, 1].forEach(function (sd) {
-      add(new THREE.CylinderGeometry(0.075, 0.06, 0.40, 10), SKIN, sd * 0.10, 0.28, 0, root, 1.18);
-      add(new THREE.BoxGeometry(0.115, 0.10, 0.26), SHOE, sd * 0.10, 0.05, -0.02, root, 1.14);
+      add(new THREE.CylinderGeometry(0.086, 0.072, 0.42, 12), SKIN, sd * 0.105, 0.71, 0, root, 1.14);   // 大腿
+      add(new THREE.CylinderGeometry(0.062, 0.047, 0.40, 12), SKIN, sd * 0.115, 0.30, 0, root, 1.16);   // 小腿
+      add(new THREE.CylinderGeometry(0.050, 0.048, 0.09, 12), TRIM, sd * 0.115, 0.115, 0, root, 1.16);  // 襪
+      add(new THREE.BoxGeometry(0.125, 0.105, 0.30), SHOE, sd * 0.115, 0.055, -0.03, root, 1.12);       // 鞋
+      add(new THREE.BoxGeometry(0.132, 0.028, 0.31), HAIR, sd * 0.115, 0.014, -0.03, root, 1.10);       // 鞋底
     });
-    // 短褲：褲頭 + 兩隻褲腳
-    add(new THREE.CylinderGeometry(0.20, 0.225, 0.30, 12), SHORTS, 0, 0.82, 0, root, 1.08);
+    // 短褲：褲身 + 兩隻褲腳 + 褲頭（及膝波褲）
+    add(new THREE.CylinderGeometry(0.205, 0.235, 0.22, 14), SHORTS, 0, 1.00, 0, root, 1.09);
     [-1, 1].forEach(function (sd) {
-      add(new THREE.CylinderGeometry(0.112, 0.125, 0.24, 10), SHORTS, sd * 0.105, 0.60, 0, root, 1.10);
+      add(new THREE.CylinderGeometry(0.128, 0.145, 0.32, 12), SHORTS, sd * 0.108, 0.80, 0, root, 1.10);
     });
+    add(new THREE.CylinderGeometry(0.212, 0.212, 0.045, 14), TRIM, 0, 1.10, 0, root, 1.12);
 
     // 上身（波衫 + 頭 + 雙臂）：整組上下沉＝屈膝／跳起
     var upper = new THREE.Group();
     root.add(upper);
-    add(new THREE.CylinderGeometry(0.205, 0.185, 0.56, 14), JERSEY, 0, 1.16, 0, upper, 1.05);
+    add(new THREE.CylinderGeometry(0.212, 0.178, 0.55, 16), JERSEY, 0, 1.275, 0, upper, 1.06);
+    var yoke = add(new THREE.CylinderGeometry(0.086, 0.086, 0.44, 14), JERSEY, 0, 1.50, 0, upper, 1.08);   // 肩線
+    yoke.rotation.z = Math.PI / 2;
     (function number() {
       var c = document.createElement('canvas'); c.width = c.height = 128;
       var x = c.getContext('2d');
       x.fillStyle = '#fff8e6'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.font = '900 106px ' + FONT; x.fillText('8', 64, 68);
       var t = new THREE.CanvasTexture(c);
-      var m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17),
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.19),
         new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
-      m.position.set(0, 1.24, 0.197);
+      m.position.set(0, 1.34, 0.196);
       upper.add(m);
     })();
-    add(new THREE.CylinderGeometry(0.05, 0.055, 0.10, 8), SKIN, 0, 1.47, 0, upper, 1.2);  // 頸
+    add(new THREE.CylinderGeometry(0.056, 0.062, 0.11, 10), SKIN, 0, 1.60, 0, upper, 1.18);  // 頸
 
-    var head = new THREE.Group(); head.position.set(0, 1.60, 0); upper.add(head);
-    add(new THREE.SphereGeometry(0.105, 16, 12), SKIN, 0, 0, 0, head, 1.12);
+    var head = new THREE.Group(); head.position.set(0, 1.75, 0); upper.add(head);
+    add(new THREE.SphereGeometry(0.118, 16, 12), SKIN, 0, 0, 0, head, 1.10);
     var hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), HAIR);
-    hair.position.set(0, 0.01, 0.012); hair.rotation.x = 0.42;
+      new THREE.SphereGeometry(0.126, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), HAIR);
+    hair.position.set(0, 0.01, 0.014); hair.rotation.x = 0.42;
     ink(hair, 1.06); head.add(hair);
+    var band = new THREE.Mesh(new THREE.TorusGeometry(0.119, 0.017, 8, 22), TRIM);   // 頭帶
+    band.rotation.x = Math.PI / 2; band.position.set(0, 0.052, 0.004);
+    ink(band, 1.08); head.add(band);
     [-1, 1].forEach(function (sd) {
-      add(new THREE.SphereGeometry(0.028, 8, 6), SKIN, sd * 0.104, -0.012, 0.005, head, 1.2);
+      add(new THREE.SphereGeometry(0.031, 8, 6), SKIN, sd * 0.116, -0.012, 0.004, head, 1.18);
     });
 
     var arms = {};
     [['L', -1], ['R', 1]].forEach(function (a) {
       var sh = new THREE.Group();
-      sh.position.set(a[1] * 0.20, 1.38, 0); upper.add(sh);
-      add(new THREE.SphereGeometry(0.072, 10, 8), JERSEY, 0, 0, 0, sh, 1.12);       // 肩袖
-      add(new THREE.CylinderGeometry(0.052, 0.046, L1, 10), SKIN, 0, -L1 / 2, 0, sh, 1.18);
+      sh.position.set(a[1] * SH_X, SH_Y, 0); upper.add(sh);
+      add(new THREE.SphereGeometry(0.082, 12, 10), JERSEY, 0, 0, 0, sh, 1.10);       // 肩袖
+      add(new THREE.CylinderGeometry(0.056, 0.048, L1, 12), SKIN, 0, -L1 / 2, 0, sh, 1.16);
       var fore = new THREE.Group(); fore.position.set(0, -L1, 0); sh.add(fore);
-      add(new THREE.CylinderGeometry(0.046, 0.040, L2, 10), SKIN, 0, -L2 / 2, 0, fore, 1.18);
-      add(new THREE.SphereGeometry(0.049, 12, 10), SKIN, 0, 0, 0, fore, 1.18);          // 肘球：填平上臂／前臂接位，唔會斷開兩截
-      add(new THREE.SphereGeometry(0.043, 10, 8), SKIN, 0, -L2, 0, fore, 1.16);         // 手腕球
+      add(new THREE.CylinderGeometry(0.047, 0.038, L2, 12), SKIN, 0, -L2 / 2, 0, fore, 1.16);
+      add(new THREE.SphereGeometry(0.050, 12, 10), SKIN, 0, 0, 0, fore, 1.16);          // 肘球：填平上臂／前臂接位，唔會斷開兩截
+      add(new THREE.SphereGeometry(0.041, 10, 8), SKIN, 0, -L2, 0, fore, 1.14);         // 手腕球
       var hand = new THREE.Group(); hand.position.set(0, -L2, 0); fore.add(hand);
-      add(new THREE.SphereGeometry(0.058, 12, 10), SKIN, 0, -0.02, 0, hand, 1.14);
+      add(new THREE.SphereGeometry(0.055, 12, 10), SKIN, 0, -0.03, 0, hand, 1.12);
       arms[a[0]] = { sh: sh, fore: fore, hand: hand };
     });
 
     /* 兩骨解析 IK：肩 → 手目標，回傳 [肩rotation.x, 肩rotation.z, 肘rotation.x] */
     var S = new THREE.Vector3(), T = new THREE.Vector3();
     function solve(sd, sy, tx, ty, tz) {
-      T.set(tx, ty, tz).sub(S.set(sd * 0.20, sy, 0));
+      T.set(tx, ty, tz).sub(S.set(sd * SH_X, sy, 0));
       var d = T.length(), maxR = L1 + L2 - 0.004;
       if (d > maxR) { T.multiplyScalar(maxR / d); d = maxR; }
       if (d < 0.10) { T.setLength(0.10); d = 0.10; }
@@ -572,18 +610,18 @@
     }
 
     // B 姿勢（出手全伸）：兩臂向上前伸直，射球手（右）手腕 follow-through
-    var B = { L: solve(-1, 1.38, -0.14, 1.88, -0.36), R: solve(1, 1.38, 0.07, 1.98, -0.46) };
+    var B = { L: solve(-1, SH_Y, -0.11, 2.03, -0.32), R: solve(1, SH_Y, 0.06, 2.11, -0.42) };
     var A = { L: [0, 0, 0], R: [0, 0, 0] };
     var P = new THREE.Vector3();
     var shT = -1, shW = 0, shRet = -1, shJump = 0;
-    // 接球動畫：波由最後位置弧線彈返手，雙手追住個波，身體沉一沉緩衝
-    var catchT = -1, catchFrom = new THREE.Vector3(), catchPos = new THREE.Vector3();
-    var C_DUR = 0.55;
+    // 接球動畫：波由最後位置 → 彈入球籠 → 再由球籠攞返上手（雙手追住個波，身體沉一沉）
+    var catchT = -1, catchA = new THREE.Vector3(), catchB = new THREE.Vector3(), catchPos = new THREE.Vector3();
+    var C_DUR = 0.92;
 
     function update(dt, aim, pw, live) {
       if (shT >= 0) {
         shT += dt;
-        shJump = 0.17 * Math.sin(Math.PI * clamp(shT / 0.42, 0, 1));  // 起跳→落地
+        shJump = 0.20 * Math.sin(Math.PI * clamp(shT / 0.42, 0, 1));  // 起跳→落地
         if (shT < 0.15) { shW = ease01(clamp(shT / 0.15, 0, 1)); shRet = -1; }   // 0→1 伸展
         else if (live) { shW = 1; shRet = -1; }                      // 飛緊：保持 follow-through
         else {
@@ -598,9 +636,15 @@
       if (catchT >= 0) {
         catchT += dt;
         u = clamp(catchT / C_DUR, 0, 1);
-        var e = 1 - Math.pow(1 - u, 3);                       // ease-out：快入慢停
-        catchPos.lerpVectors(catchFrom, REL, e);
-        catchPos.y += Math.sin(Math.PI * e) * 0.30;           // 拋物線弧
+        if (u < 0.46) {                                       // 第一段：波 → 球籠（落籠）
+          var e = 1 - Math.pow(1 - clamp(u / 0.46, 0, 1), 2);
+          catchPos.lerpVectors(catchA, catchB, e);
+          catchPos.y += Math.sin(Math.PI * e) * 0.20;
+        } else {                                              // 第二段：球籠 → 雙手（攞波）
+          var e2 = 1 - Math.pow(1 - clamp((u - 0.46) / 0.54, 0, 1), 3);
+          catchPos.lerpVectors(catchB, REL, e2);
+          catchPos.y += Math.sin(Math.PI * e2) * 0.26;
+        }
         ballMesh.position.copy(catchPos);
         ballMesh.rotation.x -= dt * 5;
         if (u >= 1) { catchT = -1; ballMesh.position.copy(REL); }
@@ -609,16 +653,18 @@
       root.rotation.y = -aim;
 
       // 接球時身體沉一沉（緩衝）
-      var cush = catchT >= 0 ? Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1)) * 0.05 : 0;
-      var crouch = 0.05 * pw * (1 - shW) + cush;     // 蓄力時屈膝沉髖
+      var cush = catchT >= 0 ? Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1)) * 0.06 : 0;
+      var crouch = 0.07 * pw * (1 - shW) + cush;     // 蓄力時屈膝沉髖
       upper.position.y = -crouch;
       head.rotation.x = -0.16 * shW;                  // 出手時台頭
 
-      // 持球目標：接球動畫期間跟住個波，否則喺 REL
-      P.copy(catchT >= 0 ? catchPos : REL).sub(root.position).applyAxisAngle(UP, aim);
-      var syA = 1.38 - crouch;
-      A.L = solve(-1, syA, P.x - 0.082, P.y - 0.02, P.z);
-      A.R = solve(1, syA, P.x + 0.082, P.y - 0.02, P.z);
+      // 持球目標：第二段（球籠→雙手）雙手才去接，其餘時間手喺 REL
+      var handFollow = catchT >= 0 && u >= 0.46;
+      P.copy(handFollow ? catchPos : REL).sub(root.position).applyAxisAngle(UP, aim);
+      var syA = SH_Y - crouch;
+      var hx = BAL_R + 0.048;                        // 手掌貼住球兩側（真波 size）
+      A.L = solve(-1, syA, P.x - hx, P.y - 0.03, P.z + 0.02);
+      A.R = solve(1, syA, P.x + hx, P.y - 0.03, P.z + 0.02);
 
       var w = shW;
       ['L', 'R'].forEach(function (k) {
@@ -633,7 +679,7 @@
 
     return {
       fire: function () { shT = 0; shRet = -1; shW = 0; catchT = -1; },
-      catchFrom: function (v) { catchT = 0; catchFrom.copy(v); },
+      catchFrom: function (a, b) { catchT = 0; catchA.copy(a); catchB.copy(b); },
       update: update
     };
   })();
@@ -690,7 +736,7 @@
       ai: def.ai, L: ans.L, txt: ans.txt, right: ans.right,
       x: def.x, z: def.z, y: rimY, yaw: yaw,
       ang0: yaw, d: Math.sqrt(def.x * def.x + def.z * def.z),
-      lbl: def.lbl || { x: 0, y: 0.72, z: 0 },
+      lbl: def.lbl || { x: 0, y: 0.60, z: 0 },
       noLabel: !!def.noLabel,
       netSwing: 0, netT: 0
     };
@@ -729,7 +775,7 @@
 
     hp.group = g;
     hp.label = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.15, 0.64),
+      new THREE.PlaneGeometry(1.6, 0.89),
       new THREE.MeshBasicMaterial({ map: makeBoardTex(ans.L, ans.txt), transparent: true, depthWrite: false })
     );
     hp.label.position.set(hp.x + hp.lbl.x, hp.y + hp.lbl.y, hp.z + hp.lbl.z);
@@ -741,13 +787,35 @@
   function buildBoard(def) {
     var ans = ANSWERS[def.ai];
     var m = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.0, 0.56),
+      new THREE.PlaneGeometry(1.28, 0.716),
       new THREE.MeshBasicMaterial({ map: makeBoardTex(ans.L, ans.txt), transparent: true, depthWrite: false })
     );
     m.position.set(def.x, def.y === undefined ? RIM_Y + 1.1 : def.y, def.z);
     m.material.color.set('#7d7d7d');   // 未揀＝暗；揀中之後喺 step 平滑變亮放大
     scene.add(m);
-    return { ai: def.ai, L: ans.L, right: ans.right, mesh: m };
+    return { ai: def.ai, L: ans.L, txt: ans.txt, right: ans.right, mesh: m };
+  }
+
+  // 換題之後，所有籃框牌／答案牌即場換字（唔使重建 3D）
+  function applyQuestion() {
+    $('sq').textContent = QUESTION;
+    hoops.forEach(function (hp) {
+      var a = ANSWERS[hp.ai];
+      hp.L = a.L; hp.txt = a.txt; hp.right = a.right;
+      if (!hp.noLabel && hp.label) {
+        if (hp.label.material.map) hp.label.material.map.dispose();
+        hp.label.material.map = makeBoardTex(a.L, a.txt);
+        hp.label.material.needsUpdate = true;
+      }
+    });
+    if (lay && lay.boards) lay.boards.forEach(function (b) {
+      var a = ANSWERS[b.ai];
+      b.L = a.L; b.txt = a.txt; b.right = a.right;
+      if (b.mesh.material.map) b.mesh.material.map.dispose();
+      b.mesh.material.map = makeBoardTex(a.L, a.txt);
+      b.mesh.material.needsUpdate = true;
+    });
+    syncLayoutUI();
   }
 
   /* ---------- 球 / 火球尾 / 彩紙 ---------- */
@@ -784,9 +852,10 @@
     tex.anisotropy = 4;
     return tex;
   }
+  var BALL_TEX = makeBallTexture();
   var ballMesh = new THREE.Mesh(
     new THREE.SphereGeometry(BAL_R, 32, 24),
-    toon('#ffffff', makeBallTexture())
+    toon('#ffffff', BALL_TEX)
   );
   scene.add(ink(ballMesh, 1.16));
 
@@ -797,12 +866,46 @@
   ballShadow.position.set(0, 0.035, 0);
   scene.add(ballShadow);
 
+  /* ---------- 便攜球籠（Portable Ball Cage）：投完之後波入籠，再由籠攞返上手 ---------- */
+  var CAGE = new THREE.Vector3(1.05, 1.02, -2.05);
+  (function buildCage() {
+    var g = new THREE.Group(); g.position.set(CAGE.x, 0, CAGE.z); scene.add(g);
+    var FRAME = toon('#ffb62e'), DARK = toon('#2a2a36');
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.32, 0.07, 18), FRAME);   // 底座
+    base.position.y = 0.11; g.add(ink(base, 1.06));
+    for (var w = 0; w < 4; w++) {                                                          // 轆
+      var wa = w * Math.PI / 2 + Math.PI / 4;
+      var wh = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.02, 8, 14), DARK);
+      wh.position.set(Math.cos(wa) * 0.29, 0.045, Math.sin(wa) * 0.29);
+      wh.rotation.y = -wa; g.add(wh);
+    }
+    var TH = 0.148, bar = new THREE.CylinderGeometry(0.019, 0.019, 0.85, 6);
+    for (var i = 0; i < 12; i++) {                                                         // 籠條（下闊上窄）
+      var an = i / 12 * Math.PI * 2;
+      var b = new THREE.Mesh(bar, FRAME);
+      b.position.set(Math.cos(an) * 0.223, 0.63, Math.sin(an) * 0.223);
+      b.rotation.set(TH * Math.sin(an), 0, TH * Math.cos(an));
+      g.add(b);
+    }
+    [[0.24, 0.288], [1.02, 0.165]].forEach(function (r) {                                   // 下圈、上圈
+      var ringM = new THREE.Mesh(new THREE.TorusGeometry(r[1], 0.022, 8, 26), FRAME);
+      ringM.rotation.x = Math.PI / 2; ringM.position.y = r[0]; g.add(ringM);
+    });
+    [[0.36, 0], [0.60, 0.02], [0.84, -0.02]].forEach(function (p, k) {                     // 籠內三粒波
+      var bl = new THREE.Mesh(new THREE.SphereGeometry(BAL_R, 18, 14), toon('#ffffff', BALL_TEX));
+      bl.position.set(p[1], p[0], -p[1]);
+      bl.rotation.set(k * 1.3, k * 2.1, 0);
+      g.add(ink(bl, 1.12));
+    });
+    blob(0, 0, 0.9, 0.9, g, 0.035);
+  })();
+
   var ball = {
     pos: new THREE.Vector3(), v: new THREE.Vector3(),
     live: false, done: false, t: 0, floorT: 0
   };
   function resetBall() {
-    if (ball.live && started) shooter.catchFrom(ball.pos);   // 球飛完 → 弧線接返
+    if (ball.live && started) shooter.catchFrom(ball.pos, CAGE);   // 球飛完 → 先入球籠，再由球籠攞返上手
     ball.pos.copy(REL);
     ball.v.set(0, 0, 0);
     ball.live = false; ball.done = false; ball.t = 0; ball.floorT = 0;
@@ -812,7 +915,7 @@
 
   var ballFire = false, hist = [], trail = [];
   (function initTrail() {
-    var tg = new THREE.SphereGeometry(0.05, 10, 8);
+    var tg = new THREE.SphereGeometry(BAL_R * 0.8, 10, 8);
     for (var i = 0; i < 8; i++) {
       var m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: '#ff8a1f', transparent: true, opacity: 0.6 - i * 0.06 }));
       m.visible = false; scene.add(m); trail.push(m);
@@ -878,7 +981,8 @@
   /* ==========================================================
      狀態 + 輸入
      ========================================================== */
-  var aimYaw = 0, power = 0, holding = false, t0 = 0, x0 = 0, yaw0 = 0;
+  var aimYaw = 0, power = 0, holding = false, t0 = 0, x0 = 0, y0 = 0, yaw0 = 0, pushHinted = false;
+  var lastPerfect = false, lastRight = false;
   var locked = false, phase = 'idle', started = false;
   var score = 0, shots = 0, streak = 0, lastHit = null, selIdx = 0;
 
@@ -946,19 +1050,30 @@
     holding = true;
     t0 = performance.now();
     x0 = e.clientX;
+    y0 = e.clientY;
     yaw0 = aimYaw;
     power = 0;
   });
+  // 手指向上「推」＝出手（唔再係放手）；左右拖＝瞄準
+  function tryPush(e) {
+    if (!holding) return;
+    if (y0 - e.clientY < Math.max(20, window.innerHeight * PUSH_FRAC)) return;
+    holding = false;
+    if ((performance.now() - t0) / 1000 < MIN_HOLD) { power = 0; return; }
+    shoot(power);
+  }
   cv.addEventListener('pointermove', function (e) {
     if (!holding) return;
-    if (!lay || lay.mode !== 'drag') return;
-    aimYaw = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * 1.65, -YAW_MAX, YAW_MAX);
+    if (lay && lay.mode === 'drag') {
+      aimYaw = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * 1.65, -YAW_MAX, YAW_MAX);
+    }
+    tryPush(e);
   });
   cv.addEventListener('pointerup', function () {
     if (!holding) return;
-    holding = false;
-    if ((performance.now() - t0) / 1000 < MIN_HOLD) { power = 0; return; } // 誤按，唔出手
-    shoot(power);
+    holding = false;       // 放手＝取消，冇推就唔會出手
+    power = 0;
+    if (!pushHinted) { pushHinted = true; toast('要手指向上推先投得出！'); }
   });
   cv.addEventListener('pointercancel', function () { holding = false; power = 0; });
   cv.addEventListener('lostpointercapture', function () { holding = false; });
@@ -981,6 +1096,7 @@
     ball.live = true; ball.done = false; ball.t = 0; ball.floorT = 0;
     locked = true; phase = 'flight';
     shots++;
+    lastPerfect = isPerfect(p);
     ballFire = streak >= 2;
     ballMesh.material.emissive.set(ballFire ? '#ff4a00' : '#000000');
     hist.length = 0;
@@ -989,29 +1105,35 @@
     shooter.fire();
   }
 
-  function resolve(hp, swish) {
+  function resolve(hp, swish, perfect) {
     ball.done = true;
     lastHit = hp.L;
     ball.v.multiplyScalar(0.55);
 
-    var L = hp.L, right = hp.right;
+    var L = hp.L, right = hp.right, txt = hp.txt;
     if (lay.mode === 'tap' && lay.boards) {
       var b = lay.boards[selIdx];
-      L = b.L; right = b.right;
+      L = b.L; right = b.right; txt = b.txt;
     }
+    lastRight = right;
 
     hp.netSwing = 0.75;
     if (right) {
       var dist = Math.sqrt(hp.x * hp.x + hp.z * hp.z);
-      var pts = (dist < 3.4 ? 2 : 3) + (swish ? 1 : 0);
-      score += pts; streak++;
-      toast('✓ ' + L + ' 正確！+' + pts + (swish ? ' · 空心！' : ''));
+      var pts = (dist < 3.4 ? 2 : 3) + (swish ? 1 : 0) + (perfect ? 1 : 0);
+      streak++;
+      if (streak >= 3) pts += 2;                       // 連中 3 球起：着火 +2
+      score += pts;
+      toast('✓ ' + L + '！+' + pts + (perfect ? ' · PERFECT!' : swish ? ' · 空心!' : '') +
+            (streak >= 3 ? ' · 🔥連中 ' + streak : ''));
       AUD.swish();
+      FW.celebrate(perfect || streak >= 3);
       burst(new THREE.Vector3(hp.x, hp.y + 0.25, hp.z), 26);
-      popText(new THREE.Vector3(hp.x, hp.y + 0.45, hp.z), '+' + pts + (swish ? ' 空心!' : ''));
+      popText(new THREE.Vector3(hp.x, hp.y + 0.45, hp.z), '+' + pts);
     } else {
       streak = 0;
-      toast('✗ 呢個係 ' + L + '，正確答案係 B');
+      var ra = ANSWERS.filter(function (a) { return a.right; })[0];
+      toast('✗ ' + L + '（' + txt + '）唔啱，答案係 ' + ra.L + '（' + ra.txt + '）');
       AUD.wrong();
     }
     hud();
@@ -1032,6 +1154,7 @@
     phase = 'resolve';
     clearTimeout(endTimer);
     endTimer = setTimeout(function () {
+      if (lastRight && started) { makeQuestion(); applyQuestion(); }   // 答啱就換新題
       resetBall();
       phase = 'aim';
       locked = false;
@@ -1118,6 +1241,15 @@
     if (lay.mode === 'power') return hoops;
     return [aimTarget()];
   }
+  function perfHalf(g0, g1) { return (g1 - g0) * 0.22; }   // 好區中間 22%＝PERFECT
+  function isPerfect(p) {
+    var bands = meterBands();
+    for (var i = 0; i < bands.length; i++) {
+      var c = (bands[i].g0 + bands[i].g1) / 2, w = perfHalf(bands[i].g0, bands[i].g1);
+      if (p > c - w && p < c + w) return true;
+    }
+    return false;
+  }
 
   function updateMeter(dt) {
     var bands = meterBands();
@@ -1131,7 +1263,7 @@
     }
     var single = bands.length === 1;
     if (single) {
-      var t = bands[0], c = (t.g0 + t.g1) / 2, w = (t.g1 - t.g0) * 0.18;
+      var t = bands[0], c = (t.g0 + t.g1) / 2, w = perfHalf(t.g0, t.g1);
       perfEl.style.display = 'block';
       perfBar.style.bottom = ((c - w) * 100) + '%';
       perfBar.style.height = (2 * w * 100) + '%';
@@ -1148,7 +1280,7 @@
       for (var k = 0; k < bands.length; k++) {
         var b = bands[k];
         if (power > b.g0 && power < b.g1) inGood = true;
-        var cc = (b.g0 + b.g1) / 2, ww = (b.g1 - b.g0) * 0.18;
+        var cc = (b.g0 + b.g1) / 2, ww = perfHalf(b.g0, b.g1);
         if (power > cc - ww && power < cc + ww) inPerf = true;
       }
       mpctEl.textContent = Math.round(power * 100) + '%';
@@ -1236,6 +1368,165 @@
     }
   }
 
+  /* ---------- WWE 式地面煙火舞台：地面喷柱 + 火箭爆花（背景氣氛） ---------- */
+  var FW = (function () {
+    var MAX = 2400;
+    var pos = new Float32Array(MAX * 3), vel = new Float32Array(MAX * 3),
+        col = new Float32Array(MAX * 3), bcol = new Float32Array(MAX * 3),
+        size = new Float32Array(MAX), bsize = new Float32Array(MAX),
+        life = new Float32Array(MAX), maxLife = new Float32Array(MAX),
+        grav = new Float32Array(MAX), drag = new Float32Array(MAX),
+        kind = new Uint8Array(MAX);            // 0 火箭、1 爆花、2 噴柱火花、3 尾跡
+    for (var i0 = 0; i0 < MAX; i0++) pos[i0 * 3 + 1] = -999;
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
+    var tex = (function () {                   // 細火花點：中心白、邊軟
+      var c = document.createElement('canvas'); c.width = c.height = 32;
+      var x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,.95)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 32, 32);
+      return new THREE.CanvasTexture(c);
+    })();
+    var mat = new THREE.ShaderMaterial({
+      uniforms: { uTex: { value: tex }, uScale: { value: 900 } },
+      vertexShader: [
+        'uniform float uScale;',
+        'attribute float size;',
+        'varying vec3 vC;',
+        'void main(){',
+        '  vC = color;',
+        '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+        '  gl_PointSize = clamp(size * uScale / max(-mv.z, 0.1), 1.0, 64.0);',
+        '  gl_Position = projectionMatrix * mv;',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D uTex;',
+        'varying vec3 vC;',
+        'void main(){',
+        '  vec4 t = texture2D(uTex, gl_PointCoord);',
+        '  gl_FragColor = vec4(vC, t.a);',
+        '}'
+      ].join('\n'),
+      vertexColors: true, transparent: true, depthWrite: false
+    });
+    var pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+
+    // 橙黃底上要睇得清：白、青、桃紅、紫、綠（避開同背景撞色嘅黃）
+    var PAL = [[1, 1, 1], [0.25, 0.9, 1], [1, 0.3, 0.62], [0.68, 0.45, 1],
+               [0.5, 1, 0.55], [1, 0.55, 0.7], [1, 0.96, 0.85]];
+    var next = 0;
+    function spawn(k, x, y, z, vx, vy, vz, r, g, b, sz, lf, gr, dr) {
+      var i = next; next = (next + 1) % MAX; var i3 = i * 3;
+      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+      vel[i3] = vx; vel[i3 + 1] = vy; vel[i3 + 2] = vz;
+      bcol[i3] = col[i3] = r; bcol[i3 + 1] = col[i3 + 1] = g; bcol[i3 + 2] = col[i3 + 2] = b;
+      bsize[i] = size[i] = sz; life[i] = maxLife[i] = lf;
+      grav[i] = gr; drag[i] = dr; kind[i] = k;
+    }
+    function trail(x, y, z, r, g, b) {
+      spawn(3, x, y, z, (Math.random() - 0.5) * 0.4, -1.2, (Math.random() - 0.5) * 0.4,
+            r, g, b, 0.075, 0.26 + Math.random() * 0.16, -1, 1.6);
+    }
+    function burst(x, y, z, r, g, b) {
+      var p2 = PAL[Math.floor(Math.random() * PAL.length)];
+      var two = Math.random() < 0.5;
+      var n = 84 + Math.floor(Math.random() * 50);
+      for (var i = 0; i < n; i++) {
+        var th = Math.acos(2 * Math.random() - 1), ph = Math.random() * 6.283;
+        var sp = 2.2 + Math.random() * 5.4, s2 = Math.sin(th);
+        var cc = (two && i % 2) ? p2 : [r, g, b];
+        spawn(1, x, y, z, s2 * Math.cos(ph) * sp, Math.cos(th) * sp, s2 * Math.sin(ph) * sp,
+              cc[0], cc[1], cc[2], 0.10 + Math.random() * 0.07, 0.9 + Math.random() * 0.7, -4.2, 1.9);
+      }
+    }
+    function launch(x, z, pal) {
+      pal = pal || PAL[Math.floor(Math.random() * PAL.length)];
+      spawn(0, x, 0.15, z, (Math.random() - 0.5) * 0.8, 11 + Math.random() * 5, 0,
+            pal[0], pal[1], pal[2], 0.13, 0.75 + Math.random() * 0.35, 0, 0);
+    }
+    var fountains = [];
+    function fountain(x, z, dur, pal) {
+      fountains.push({ x: x, z: z, t: 0, dur: dur || 2.2,
+                       pal: pal || PAL[Math.floor(Math.random() * PAL.length)], acc: 0 });
+    }
+    function finale() {
+      for (var i = 0; i < 7; i++)
+        fountain((Math.random() * 2 - 1) * 6.5, -8 - Math.random() * 12, 2.2 + Math.random() * 1.4, PAL[i % PAL.length]);
+      for (var k = 0; k < 8; k++) (function (kk) {
+        setTimeout(function () { launch((Math.random() * 2 - 1) * 6.5, -12 - Math.random() * 12); }, kk * 140);
+      })(k);
+    }
+    function celebrate(big) {
+      var i;
+      for (i = 0; i < (big ? 5 : 3); i++)
+        fountain((Math.random() * 2 - 1) * 5.5, -8 - Math.random() * 10, big ? 2.0 : 1.3);
+      for (i = 0; i < (big ? 3 : 2); i++) (function (kk) {
+        setTimeout(function () { launch((Math.random() * 2 - 1) * 5.5, -12 - Math.random() * 10); }, kk * 130);
+      })(i);
+    }
+
+    var tNext = 0.25, tFoun = 0.5, tFinale = 7;
+    function update(dt) {
+      tNext -= dt;
+      if (tNext <= 0) {
+        tNext = 0.45 + Math.random() * 0.9;
+        for (var n = Math.random() < 0.45 ? 2 : 1; n > 0; n--)
+          launch((Math.random() * 2 - 1) * 7, -10 - Math.random() * 13);
+      }
+      tFoun -= dt;
+      if (tFoun <= 0) {
+        tFoun = 0.9 + Math.random() * 1.6;
+        for (var m = 2 + Math.floor(Math.random() * 4); m > 0; m--)
+          fountain((Math.random() * 2 - 1) * 6.5, -8 - Math.random() * 12, 1.4 + Math.random() * 1.8);
+      }
+      tFinale -= dt;
+      if (tFinale <= 0) { tFinale = 12 + Math.random() * 7; finale(); }
+
+      for (var f = fountains.length - 1; f >= 0; f--) {
+        var ft = fountains[f];
+        ft.t += dt; ft.acc += dt * 72;
+        while (ft.acc >= 1) {
+          ft.acc -= 1;
+          var pl = Math.random() < 0.72 ? ft.pal : [1, 1, 1];
+          spawn(2, ft.x + (Math.random() - 0.5) * 0.4, 0.1 + Math.random() * 0.25, ft.z + (Math.random() - 0.5) * 0.4,
+                (Math.random() - 0.5) * 2.2, 7.5 + Math.random() * 6.5, (Math.random() - 0.5) * 2.2,
+                pl[0], pl[1], pl[2], 0.085 + Math.random() * 0.06, 0.75 + Math.random() * 0.85, -5.6, 1.1);
+        }
+        if (ft.t >= ft.dur) fountains.splice(f, 1);
+      }
+
+      for (var i = 0; i < MAX; i++) {
+        if (life[i] <= 0) continue;
+        var i3 = i * 3;
+        life[i] -= dt;
+        if (life[i] <= 0) {
+          if (kind[i] === 0) burst(pos[i3], pos[i3 + 1], pos[i3 + 2], bcol[i3], bcol[i3 + 1], bcol[i3 + 2]);
+          pos[i3 + 1] = -999; size[i] = 0; continue;
+        }
+        var kk = 1 - Math.min(1, drag[i] * dt);
+        vel[i3] *= kk; vel[i3 + 1] = vel[i3 + 1] * kk + grav[i] * dt; vel[i3 + 2] *= kk;
+        pos[i3] += vel[i3] * dt; pos[i3 + 1] += vel[i3 + 1] * dt; pos[i3 + 2] += vel[i3 + 2] * dt;
+        if (pos[i3 + 1] < 0.02) { life[i] = 0; pos[i3 + 1] = -999; size[i] = 0; continue; }
+        if ((kind[i] === 0 || kind[i] === 2) && Math.random() < 0.5)       // 火箭／噴柱尾跡
+          trail(pos[i3], pos[i3 + 1], pos[i3 + 2], bcol[i3], bcol[i3 + 1], bcol[i3 + 2]);
+        var ff = life[i] / maxLife[i];
+        var fa = kind[i] === 2 ? Math.pow(ff, 0.6) : Math.min(1, ff * 1.6);
+        col[i3] = bcol[i3] * fa; col[i3 + 1] = bcol[i3 + 1] * fa; col[i3 + 2] = bcol[i3 + 2] * fa;
+        size[i] = bsize[i] * (kind[i] === 1 ? (0.45 + 0.55 * ff) : (0.5 + 0.5 * ff));
+      }
+      var at = geo.attributes;
+      at.position.needsUpdate = at.color.needsUpdate = at.size.needsUpdate = true;
+      mat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360));
+    }
+    return { update: update, celebrate: celebrate, launch: launch, fountain: fountain, finale: finale };
+  })();
+
   /* ==========================================================
      佈局套用 / 相機
      ========================================================== */
@@ -1307,7 +1598,7 @@
     var hNeed = 3.2, minZ = -5.2, maxY = RIM_Y + 1.0;
     hoops.forEach(function (hp) {
       var lx = hp.x + hp.lbl.x, lz = hp.z + hp.lbl.z, ly = hp.y + hp.lbl.y;
-      hNeed = Math.max(hNeed, Math.abs(hp.x) + 1.2, Math.abs(lx) + 0.8);
+      hNeed = Math.max(hNeed, Math.abs(hp.x) + 1.45, Math.abs(lx) + 1.2);
       minZ = Math.min(minZ, hp.z - 0.5, lz - 0.3);
       maxY = Math.max(maxY, ly + 0.5, hp.y + 0.6);
     });
@@ -1369,7 +1660,7 @@
     }
     if (ball.live) {
       var rr = stepBall(dt);
-      if (rr) resolve(rr.hit, rr.swish);
+      if (rr) resolve(rr.hit, rr.swish, lastPerfect);
       ball.t += dt;
       ballMesh.position.copy(ball.pos);
       ballMesh.rotation.x -= dt * 9;
@@ -1382,6 +1673,7 @@
     updateTrail();
     updateConfetti(dt);
     updateNets(dt);
+    FW.update(dt);
     updateMeter(dt);
     shooter.update(dt, aimYaw, power, ball.live);
     updateCam(dt);
@@ -1398,7 +1690,7 @@
     // 球影跟住球
     var bsh = clamp(1 - (ball.pos.y - BAL_R) / 4.2, 0.25, 1);
     ballShadow.position.set(ball.pos.x, 0.035, ball.pos.z);
-    ballShadow.scale.set(0.85 * bsh, 0.85 * bsh, 1);
+    ballShadow.scale.set(BAL_R * 7 * bsh, BAL_R * 7 * bsh, 1);
     ballShadow.material.opacity = 0.8 * bsh;
     renderer.render(scene, cam);
   }
@@ -1417,7 +1709,7 @@
     setLayout: function (n) { applyLayout(n - 1); return curLayout + 1; },
     zones: function () {
       return hoops.map(function (h) {
-        return { L: h.L, right: h.right, g0: +h.g0.toFixed(3), g1: +h.g1.toFixed(3) };
+        return { L: h.L, right: h.right, g0: +h.g0.toFixed(3), g1: +h.g1.toFixed(3), yaw: +h.yaw.toFixed(3) };
       });
     },
     select: function (i) { selectBoard(i); return selIdx; },
@@ -1437,7 +1729,7 @@
       var guard = 0, r = null;
       while (!ball.done && guard++ < 900) {
         r = stepBall(1 / 60);
-        if (r && r.hit) resolve(r.hit, r.swish);
+        if (r && r.hit) resolve(r.hit, r.swish, lastPerfect);
         ball.t += 1 / 60;
       }
       if (!ball.done) resolveMiss();
@@ -1448,7 +1740,7 @@
     },
     state: function () {
       return { score: score, shots: shots, streak: streak, phase: phase, aimYaw: aimYaw, power: power,
-               layout: lay ? lay.id : 0, sel: selIdx };
+               layout: lay ? lay.id : 0, sel: selIdx, q: QUESTION };
     },
     meter: function () {
       var bands = meterBands();
@@ -1478,14 +1770,14 @@
       }
       var out = hoops.filter(function (hp) { return !hp.noLabel; }).map(function (hp) {
         var c = hp.label.position, rim = px(hp.x, hp.y, hp.z);
-        var r = rect(c.x, c.y, c.z, 1.15 / 2, 0.64 / 2);
+        var r = rect(c.x, c.y, c.z, 1.6 / 2, 0.89 / 2);
         r.L = hp.L; r.rimPx = rim;
         r.inView = r.inView && rim.y < h - 4 && rim.y > 0;
         return r;
       });
       if (lay && lay.boards) lay.boards.forEach(function (b) {
         var p = b.mesh.position;
-        var r = rect(p.x, p.y, p.z, 0.5, 0.28);
+        var r = rect(p.x, p.y, p.z, 0.64, 0.358);
         r.L = b.L; r.board = true; out.push(r);
       });
       return out;
@@ -1514,7 +1806,7 @@
     phase = 'aim';
     last = performance.now();
     requestAnimationFrame(loop);
-    setTimeout(function () { toast('按住螢幕蓄力，放手投出'); }, 260);
+    setTimeout(function () { toast('按住螢幕蓄力，向上推手指投出'); }, 260);
   });
 })();
 </script>
