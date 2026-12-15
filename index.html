@@ -48,11 +48,13 @@
     background:linear-gradient(to top,#3ef07a,#c9f04a 34%,#ffe14a 52%,#ff9a2e 76%,#ff3d1e)}
   #mbands,#mperf{position:absolute;inset:0}
   .band{position:absolute;left:0;right:0;background:rgba(43,184,154,.5);
-    border-top:2px solid #6ff0cf;border-bottom:2px solid #6ff0cf}
+    border-top:2px solid #6ff0cf;border-bottom:2px solid #6ff0cf;
+    transition:bottom .18s cubic-bezier(.3,.8,.3,1),height .18s cubic-bezier(.3,.8,.3,1)}
   .band i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-style:normal;
     font-size:12px;font-weight:900;color:#eafff8;text-shadow:0 1px 2px rgba(0,0,0,.9)}
   #mperf{display:none}
-  #mperf .pf{position:absolute;left:0;right:0;background:#ffe066;box-shadow:0 0 12px #ffd75e}
+  #mperf .pf{position:absolute;left:0;right:0;background:#ffe066;box-shadow:0 0 12px #ffd75e;
+    transition:bottom .18s cubic-bezier(.3,.8,.3,1),height .18s cubic-bezier(.3,.8,.3,1)}
   #mcur{position:absolute;left:0;right:0;height:3px;margin-bottom:-1px;background:#fff;opacity:.9;
     box-shadow:0 0 10px #fff}
   #mball{position:absolute;left:50%;width:32px;height:32px;margin:0 0 -16px -16px;
@@ -370,16 +372,27 @@
   var camShot = { p: new THREE.Vector3(), l: new THREE.Vector3() };
   var camW = 0, camLook = new THREE.Vector3();
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8aa0, 0.55));
-  var sun = new THREE.DirectionalLight(0xffffff, 0.45);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8aa0, 0.46));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.62);
   sun.position.set(4, 9, 6);
   scene.add(sun);
   var fill = new THREE.DirectionalLight(0xffd0a0, 0.12);
   fill.position.set(-5, 4, -6);
   scene.add(fill);
 
-  /* ---------- 漫畫風（Ultimate Spider-Man PS2）：卡通平塗 + 粗黑墨外框 ---------- */
-  function toon(color, map) { return new THREE.MeshToonMaterial({ color: color, map: map || null }); }
+  /* ---------- 漫畫風（Ultimate Spider-Man PS2）：賽璐璐三段明暗 + 粗黑墨外框 ---------- */
+  // 卡通三段色階（gradientMap）：唔再係一張死平嘅塗色，光位／中間／暗位分三浸
+  var TOON_GRAD = (function () {
+    var d = new Uint8Array([120, 120, 120, 255, 196, 196, 196, 255, 255, 255, 255, 255]);
+    var t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  })();
+  function toon(color, map) {
+    return new THREE.MeshToonMaterial({ color: color, map: map || null, gradientMap: TOON_GRAD });
+  }
   function ink(mesh, s) {
     var o = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: 0x0d0d14, side: THREE.BackSide }));
     o.scale.setScalar(s || 1.14);
@@ -387,24 +400,87 @@
     return mesh;
   }
 
-  // 地板：漫畫球場（藍）+ 黑墨線
-  var floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), toon('#2a49d6'));
+  // 地板：藍色球場塗層（加顆粒，唔再係一張死平色）
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), toon('#ffffff', (function () {
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var g = c.getContext('2d');
+    g.fillStyle = '#2a49d6'; g.fillRect(0, 0, 256, 256);
+    for (var i = 0; i < 2600; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.055)' : 'rgba(4,4,30,.075)';
+      g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, Math.random() * 1.6 + 0.3, 0, 6.2832); g.fill();
+    }
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(9, 9);
+    t.anisotropy = 4;
+    return t;
+  })()));
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
-  var grid = new THREE.GridHelper(80, 40, 0x0d0d14, 0x0d0d14);
-  grid.material.transparent = true;
-  grid.material.opacity = 0.32;
-  grid.position.y = 0.02;
-  scene.add(grid);
 
-  // 球場中線圈（黃色漫畫 burst）
-  var ringDeco = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 0.60, 40),
-    new THREE.MeshBasicMaterial({ color: '#ffd400', transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-  );
-  ringDeco.rotation.x = -Math.PI / 2;
-  ringDeco.position.set(0, 0.01, -2.0);
-  scene.add(ringDeco);
+  // 球場油漆線：底線、罰球區、罰球圈、三分弧（透明貼圖疊喺地板上）
+  (function courtLines() {
+    var c = document.createElement('canvas'); c.width = c.height = 1024;
+    var g = c.getContext('2d');
+    var S = 1024 / 28, CZ = -1.2;                 // 貼圖覆蓋 28m × 28m，中心對住世界 (0, CZ)
+    function X(x) { return (x + 14) * S; }
+    function Z(z) { return (z - (CZ - 14)) * S; }
+    function pen(w, col) { g.lineWidth = w; g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round'; }
+    function arc(cx, cz, r, a0, a1) {
+      g.beginPath();
+      for (var k = 0; k <= 56; k++) {
+        var a = a0 + (a1 - a0) * k / 56;
+        var px = X(cx + Math.cos(a) * r), pz = Z(cz + Math.sin(a) * r);
+        if (k === 0) g.moveTo(px, pz); else g.lineTo(px, pz);
+      }
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(16,16,24,.22)';           // 油漆區填深色
+    g.fillRect(X(-2.45), Z(-6.3), 4.9 * S, 3.0 * S);
+    pen(11, '#fff8e6');
+    g.beginPath(); g.moveTo(X(-7.5), Z(-16)); g.lineTo(X(-7.5), Z(14)); g.stroke();
+    g.beginPath(); g.moveTo(X(7.5), Z(-16)); g.lineTo(X(7.5), Z(14)); g.stroke();
+    g.beginPath(); g.moveTo(X(-7.5), Z(-6.3)); g.lineTo(X(7.5), Z(-6.3)); g.stroke();
+    g.beginPath();
+    g.moveTo(X(-2.45), Z(-6.3)); g.lineTo(X(-2.45), Z(-3.3));
+    g.lineTo(X(2.45), Z(-3.3)); g.lineTo(X(2.45), Z(-6.3));
+    g.stroke();
+    pen(9, '#fff8e6');
+    g.setLineDash([18, 16]);
+    arc(0, -3.3, 1.8, Math.PI, Math.PI * 2);
+    g.setLineDash([]);
+    arc(0, -3.3, 1.8, 0, Math.PI);
+    pen(11, '#fff8e6');
+    arc(0, -6.3, 6.75, 0, Math.PI);
+    g.beginPath(); g.moveTo(X(-6.75), Z(-6.3)); g.lineTo(X(-6.75), Z(-7.5)); g.stroke();
+    g.beginPath(); g.moveTo(X(6.75), Z(-6.3)); g.lineTo(X(6.75), Z(-7.5)); g.stroke();
+    var t = new THREE.CanvasTexture(c);
+    t.anisotropy = 4;
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(28, 28),
+      new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(0, 0.012, CZ);
+    scene.add(m);
+  })();
+
+  // 軟影（假地面投影）：一張徑向漸層貼圖，平嘅但即刻有重量感
+  var blobTex = (function () {
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var g = c.getContext('2d');
+    var rg = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    rg.addColorStop(0, 'rgba(8,6,24,.95)'); rg.addColorStop(.55, 'rgba(8,6,24,.45)'); rg.addColorStop(1, 'rgba(8,6,24,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  function blob(x, z, sx, sz, parent, y) {
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.85 }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y === undefined ? 0.03 : y, z);
+    m.scale.set(sx, sz, 1);
+    (parent || scene).add(m);
+    return m;
+  }
 
   /* ---------- 漫畫人物射手（背後 POV）：兩骨 IK 持球 + 跳投動作 ---------- */
   var FONT = '"PingFang HK","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif';
@@ -472,6 +548,8 @@
       add(new THREE.CylinderGeometry(0.052, 0.046, L1, 10), SKIN, 0, -L1 / 2, 0, sh, 1.18);
       var fore = new THREE.Group(); fore.position.set(0, -L1, 0); sh.add(fore);
       add(new THREE.CylinderGeometry(0.046, 0.040, L2, 10), SKIN, 0, -L2 / 2, 0, fore, 1.18);
+      add(new THREE.SphereGeometry(0.049, 12, 10), SKIN, 0, 0, 0, fore, 1.18);          // 肘球：填平上臂／前臂接位，唔會斷開兩截
+      add(new THREE.SphereGeometry(0.043, 10, 8), SKIN, 0, -L2, 0, fore, 1.16);         // 手腕球
       var hand = new THREE.Group(); hand.position.set(0, -L2, 0); fore.add(hand);
       add(new THREE.SphereGeometry(0.058, 12, 10), SKIN, 0, -0.02, 0, hand, 1.14);
       arms[a[0]] = { sh: sh, fore: fore, hand: hand };
@@ -559,6 +637,7 @@
       update: update
     };
   })();
+  blob(0, 0.35, 1.5, 1.3, scene, 0.05);   // 射手腳下軟影
 
   /* ---------- 籃板文字貼圖（CanvasTexture，唔嵌字型檔）---------- */
   function makeBoardTex(letter, text) {
@@ -622,12 +701,15 @@
     scene.add(g);
 
     hp.rimMat = toon('#ff5a00');
-    var rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, 0.018, 8, 26), hp.rimMat);
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, 0.023, 10, 30), hp.rimMat);
     rim.rotation.x = -Math.PI / 2;
     g.add(rim);
+    var neck = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.055, 0.30), hp.rimMat);   // 框頸：駁去支柱
+    neck.position.set(0, -0.03, -0.14);
+    g.add(neck);
 
-    hp.netMat = new THREE.MeshBasicMaterial({ color: '#fff8e6', wireframe: true, transparent: true, opacity: 0.85 });
-    var net = new THREE.Mesh(new THREE.CylinderGeometry(RIM_R * 0.96, RIM_R * 0.55, 0.40, 14, 2, true), hp.netMat);
+    hp.netMat = new THREE.MeshBasicMaterial({ color: '#fff8e6', wireframe: true, transparent: true, opacity: 0.92 });
+    var net = new THREE.Mesh(new THREE.CylinderGeometry(RIM_R * 0.96, RIM_R * 0.52, 0.44, 18, 3, true), hp.netMat);
     net.position.y = -0.205;
     g.add(net);
     hp.net = net;
@@ -640,6 +722,10 @@
     var arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.32), matPole);
     arm.position.set(0, -0.02, -0.16);
     g.add(arm);
+    var pad = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.115, 0.62, 12), toon('#e8281f'));   // 柱底護墊
+    pad.position.set(0, -poleH + 0.31, -0.32);
+    g.add(ink(pad, 1.05));
+    blob(0, 0, 1.7, 1.5, g, -hp.y + 0.04);   // 框＋柱落地軟影
 
     hp.group = g;
     hp.label = new THREE.Mesh(
@@ -659,6 +745,7 @@
       new THREE.MeshBasicMaterial({ map: makeBoardTex(ans.L, ans.txt), transparent: true, depthWrite: false })
     );
     m.position.set(def.x, def.y === undefined ? RIM_Y + 1.1 : def.y, def.z);
+    m.material.color.set('#7d7d7d');   // 未揀＝暗；揀中之後喺 step 平滑變亮放大
     scene.add(m);
     return { ai: def.ai, L: ans.L, right: ans.right, mesh: m };
   }
@@ -702,6 +789,13 @@
     toon('#ffffff', makeBallTexture())
   );
   scene.add(ink(ballMesh, 1.16));
+
+  // 球嘅地面投影：跟住球位置同高度縮放
+  var ballShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.8 }));
+  ballShadow.rotation.x = -Math.PI / 2;
+  ballShadow.position.set(0, 0.035, 0);
+  scene.add(ballShadow);
 
   var ball = {
     pos: new THREE.Vector3(), v: new THREE.Vector3(),
@@ -836,22 +930,18 @@
     }
     return null;
   }
-  function selectBoard(i) {
-    selIdx = i;
-    if (lay && lay.boards) {
-      lay.boards.forEach(function (b, k) {
-        b.mesh.scale.setScalar(k === i ? 1.12 : 1);
-        b.mesh.material.color.set(k === i ? '#ffffff' : '#7d7d7d');
-      });
-    }
-  }
+  var WHITE_C = new THREE.Color('#ffffff'), DIM_C = new THREE.Color('#7d7d7d');
+  function selectBoard(i) { selIdx = i; }   // 實際縮放／變亮交畀 step() 每格平滑過渡
 
   cv.addEventListener('pointerdown', function (e) {
     if (locked || phase !== 'aim') return;
     if (lay && lay.mode === 'tap') {
       var bi = pickBoard(e.clientX, e.clientY);
-      if (bi !== null) { selectBoard(bi); toast('揀咗 ' + lay.boards[bi].L + '（' + ANSWERS[bi].txt + '）'); return; }
-    }
+      if (bi !== null && bi !== selIdx) {
+        selectBoard(bi);
+        toast('揀咗 ' + lay.boards[bi].L + '（' + ANSWERS[bi].txt + '）');
+      }
+    }   // 揀完即刻接住蓄力（唔使再篤多次）
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     holding = true;
     t0 = performance.now();
@@ -1022,13 +1112,14 @@
   })();
 
   var lastAim = null;
+  var RIM_HI = new THREE.Color('#ffd400'), RIM_LO = new THREE.Color('#ff5a00');
   function meterBands() {
     if (!lay) return [];
     if (lay.mode === 'power') return hoops;
     return [aimTarget()];
   }
 
-  function updateMeter() {
+  function updateMeter(dt) {
     var bands = meterBands();
     for (var i = 0; i < bandEls.length; i++) {
       var el = bandEls[i], hp = bands[i];
@@ -1065,13 +1156,13 @@
     meterEl.classList.toggle('good', inGood);
     meterEl.classList.toggle('perfect', inPerf);
 
+    // 目標框高亮唔再硬跳：每格 lerp 過去
     var tgt = (lay && lay.mode === 'power') ? null : aimTarget();
-    if (lastAim !== tgt) {
-      for (var j = 0; j < hoops.length; j++) {
-        hoops[j].rimMat.color.set(hoops[j] === tgt ? '#ffd400' : '#ff5a00');
-      }
-      lastAim = tgt;
+    var kr = 1 - Math.pow(0.0009, dt || 0.016);
+    for (var j = 0; j < hoops.length; j++) {
+      hoops[j].rimMat.color.lerp(hoops[j] === tgt ? RIM_HI : RIM_LO, kr);
     }
+    lastAim = tgt;
   }
 
   /* ==========================================================
@@ -1291,11 +1382,24 @@
     updateTrail();
     updateConfetti(dt);
     updateNets(dt);
-    updateMeter();
+    updateMeter(dt);
     shooter.update(dt, aimYaw, power, ball.live);
     updateCam(dt);
     for (var li = 0; li < hoops.length; li++) hoops[li].label.quaternion.copy(cam.quaternion);
-    if (lay && lay.boards) lay.boards.forEach(function (b) { b.mesh.quaternion.copy(cam.quaternion); });
+    if (lay && lay.boards) {
+      var kb = 1 - Math.pow(0.0008, dt);
+      lay.boards.forEach(function (b, k) {
+        var on = k === selIdx;
+        b.mesh.scale.setScalar(b.mesh.scale.x + ((on ? 1.12 : 1) - b.mesh.scale.x) * kb);
+        b.mesh.material.color.lerp(on ? WHITE_C : DIM_C, kb);
+        b.mesh.quaternion.copy(cam.quaternion);
+      });
+    }
+    // 球影跟住球
+    var bsh = clamp(1 - (ball.pos.y - BAL_R) / 4.2, 0.25, 1);
+    ballShadow.position.set(ball.pos.x, 0.035, ball.pos.z);
+    ballShadow.scale.set(0.85 * bsh, 0.85 * bsh, 1);
+    ballShadow.material.opacity = 0.8 * bsh;
     renderer.render(scene, cam);
   }
   function loop(now) {
