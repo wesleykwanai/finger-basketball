@@ -81,6 +81,7 @@
     font-size:17px;font-weight:800;white-space:nowrap;max-width:94vw;
     overflow:hidden;text-overflow:ellipsis}
   #toast.on{opacity:1;transform:translateX(-50%) scale(1)}
+  @media (max-aspect-ratio:1/1){ #toast{top:auto;bottom:70px} }   /* 直屏：toast 唔好黨住上面 HUD */
 
   /* 街機：得分彈字 */
   #pops{position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden}
