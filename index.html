@@ -211,7 +211,7 @@
   var REL = new THREE.Vector3(0, 1.75, 0.10);  // 出手點
   var ELEV = 52 * Math.PI / 180;        // 固定仰角（力度是唯一變數）
   var V_MIN = 6.3, V_MAX = 8.4;         // 力度 0→1 對應初速
-  var POW_PERIOD = 2.6;                 // 力度計半週期（秒／轉）
+  var POW_PERIOD = 1.3;                 // 力度計半週期（秒／轉）
   var YAW_MAX = 36 * Math.PI / 180;     // 左右瞄準上限（等距弧用到 ±30°）
   var LOCK = 0.55;                      // 出手後鎖輸入（秒）
   var MIN_HOLD = 0.12;                  // 短過此值＝誤按，唔出手
@@ -402,22 +402,143 @@
   ringDeco.position.set(0, 0.01, -2.0);
   scene.add(ringDeco);
 
-  // 射手（第三身：睇到自己出手）
-  (function shooter() {
-    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.20, 1.0, 12), toon('#d81b1b'));
-    body.position.set(0, 0.72, 0.30);
-    scene.add(ink(body));
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), toon('#d08a45'));
-    head.position.set(0, 1.36, 0.30);
-    scene.add(ink(head));
-    var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8), toon('#d81b1b'));
-    arm.position.set(0, 1.55, 0.16);
-    arm.rotation.x = -0.9;
-    scene.add(ink(arm));
+  /* ---------- 漫畫人物射手（背後 POV）：兩骨 IK 持球 + 跳投動作 ---------- */
+  var FONT = '"PingFang HK","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif';
+  var shooter = (function () {
+    var UP = new THREE.Vector3(0, 1, 0);
+    var root = new THREE.Group();
+    root.position.set(0, 0, 0.35);
+    scene.add(root);
+
+    var SKIN = toon('#e8a165'), JERSEY = toon('#d81b1b'), SHORTS = toon('#1c3fa8'),
+        SHOE = toon('#fff8e6'), HAIR = toon('#221812');
+    var L1 = 0.29, L2 = 0.25;             // 上臂／前臂長
+
+    function add(geo, mat, x, y, z, parent, s) {
+      var m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      if (s) ink(m, s);
+      (parent || root).add(m);
+      return m;
+    }
+
+    // 腳、小腿（畫面下緣只見膝頭以上，但照做齊）
+    [-1, 1].forEach(function (sd) {
+      add(new THREE.CylinderGeometry(0.075, 0.06, 0.40, 10), SKIN, sd * 0.10, 0.28, 0, root, 1.18);
+      add(new THREE.BoxGeometry(0.115, 0.10, 0.26), SHOE, sd * 0.10, 0.05, -0.02, root, 1.14);
+    });
+    // 短褲：褲頭 + 兩隻褲腳
+    add(new THREE.CylinderGeometry(0.20, 0.225, 0.30, 12), SHORTS, 0, 0.82, 0, root, 1.08);
+    [-1, 1].forEach(function (sd) {
+      add(new THREE.CylinderGeometry(0.112, 0.125, 0.24, 10), SHORTS, sd * 0.105, 0.60, 0, root, 1.10);
+    });
+
+    // 上身（波衫 + 頭 + 雙臂）：整組上下沉＝屈膝／跳起
+    var upper = new THREE.Group();
+    root.add(upper);
+    add(new THREE.CylinderGeometry(0.205, 0.185, 0.56, 14), JERSEY, 0, 1.16, 0, upper, 1.05);
+    (function number() {
+      var c = document.createElement('canvas'); c.width = c.height = 128;
+      var x = c.getContext('2d');
+      x.fillStyle = '#fff8e6'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '900 106px ' + FONT; x.fillText('8', 64, 68);
+      var t = new THREE.CanvasTexture(c);
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17),
+        new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+      m.position.set(0, 1.24, 0.197);
+      upper.add(m);
+    })();
+    add(new THREE.CylinderGeometry(0.05, 0.055, 0.10, 8), SKIN, 0, 1.47, 0, upper, 1.2);  // 頸
+
+    var head = new THREE.Group(); head.position.set(0, 1.60, 0); upper.add(head);
+    add(new THREE.SphereGeometry(0.105, 16, 12), SKIN, 0, 0, 0, head, 1.12);
+    var hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), HAIR);
+    hair.position.set(0, 0.01, 0.012); hair.rotation.x = 0.42;
+    ink(hair, 1.06); head.add(hair);
+    [-1, 1].forEach(function (sd) {
+      add(new THREE.SphereGeometry(0.028, 8, 6), SKIN, sd * 0.104, -0.012, 0.005, head, 1.2);
+    });
+
+    var arms = {};
+    [['L', -1], ['R', 1]].forEach(function (a) {
+      var sh = new THREE.Group();
+      sh.position.set(a[1] * 0.20, 1.38, 0); upper.add(sh);
+      add(new THREE.SphereGeometry(0.072, 10, 8), JERSEY, 0, 0, 0, sh, 1.12);       // 肩袖
+      add(new THREE.CylinderGeometry(0.052, 0.046, L1, 10), SKIN, 0, -L1 / 2, 0, sh, 1.18);
+      var fore = new THREE.Group(); fore.position.set(0, -L1, 0); sh.add(fore);
+      add(new THREE.CylinderGeometry(0.046, 0.040, L2, 10), SKIN, 0, -L2 / 2, 0, fore, 1.18);
+      var hand = new THREE.Group(); hand.position.set(0, -L2, 0); fore.add(hand);
+      add(new THREE.SphereGeometry(0.058, 12, 10), SKIN, 0, -0.02, 0, hand, 1.14);
+      arms[a[0]] = { sh: sh, fore: fore, hand: hand };
+    });
+
+    /* 兩骨解析 IK：肩 → 手目標，回傳 [肩rotation.x, 肩rotation.z, 肘rotation.x] */
+    var S = new THREE.Vector3(), T = new THREE.Vector3();
+    function solve(sd, sy, tx, ty, tz) {
+      T.set(tx, ty, tz).sub(S.set(sd * 0.20, sy, 0));
+      var d = T.length(), maxR = L1 + L2 - 0.004;
+      if (d > maxR) { T.multiplyScalar(maxR / d); d = maxR; }
+      if (d < 0.10) { T.setLength(0.10); d = 0.10; }
+      var lam = Math.asin(clamp(T.x / d, -0.7, 0.7));
+      var dyz = Math.sqrt(T.y * T.y + T.z * T.z);
+      var s = clamp(dyz / Math.cos(lam), 0.06, maxR);
+      var B = Math.acos(clamp((L1 * L1 + L2 * L2 - s * s) / (2 * L1 * L2), -1, 1));
+      var A = Math.acos(clamp((L1 * L1 + s * s - L2 * L2) / (2 * L1 * s), -1, 1));
+      var phi1 = Math.atan2(-T.z, T.y) - A;
+      return [Math.PI - phi1, lam, B - Math.PI];
+    }
+
+    // B 姿勢（出手全伸）：兩臂向上前伸直，射球手（右）手腕 follow-through
+    var B = { L: solve(-1, 1.38, -0.14, 1.88, -0.36), R: solve(1, 1.38, 0.07, 1.98, -0.46) };
+    var A = { L: [0, 0, 0], R: [0, 0, 0] };
+    var P = new THREE.Vector3();
+    var shT = -1, shW = 0, shRet = -1, shJump = 0;
+
+    function update(dt, aim, pw, live) {
+      if (shT >= 0) {
+        shT += dt;
+        shJump = 0.17 * Math.sin(Math.PI * clamp(shT / 0.42, 0, 1));  // 起跳→落地
+        if (shT < 0.15) { shW = shT / 0.15; shRet = -1; }            // 0→1 伸展
+        else if (live) { shW = 1; shRet = -1; }                      // 飛緊：保持 follow-through
+        else {
+          if (shRet < 0) shRet = 0;
+          shRet += dt;
+          shW = 1 - clamp(shRet / 0.35, 0, 1);                       // 收手返持球
+          if (shRet >= 0.35) { shT = -1; shW = 0; }
+        }
+      } else { shW = 0; shJump = 0; }
+      root.position.y = shJump;
+      root.rotation.y = -aim;
+
+      var crouch = 0.05 * pw * (1 - shW);            // 蓄力時屈膝沉髖
+      upper.position.y = -crouch;
+      head.rotation.x = -0.16 * shW;                  // 出手時台頭
+
+      // 持球目標：波喺 REL，換去人物 local 座標
+      P.copy(REL).sub(root.position).applyAxisAngle(UP, aim);
+      var syA = 1.38 - crouch;
+      A.L = solve(-1, syA, P.x - 0.082, P.y - 0.02, P.z);
+      A.R = solve(1, syA, P.x + 0.082, P.y - 0.02, P.z);
+
+      var w = shW;
+      ['L', 'R'].forEach(function (k) {
+        var a = arms[k];
+        a.sh.rotation.set(A[k][0] + (B[k][0] - A[k][0]) * w, 0,
+                          A[k][1] + (B[k][1] - A[k][1]) * w);
+        a.fore.rotation.x = A[k][2] + (B[k][2] - A[k][2]) * w;
+      });
+      arms.R.hand.rotation.x = 1.25 * w;              // 射球手壓腕（鵝頸）
+      arms.L.hand.rotation.x = 0.08 * w;              // 扶球手留住
+    }
+
+    return {
+      fire: function () { shT = 0; shRet = -1; shW = 0; },
+      update: update
+    };
   })();
 
   /* ---------- 籃板文字貼圖（CanvasTexture，唔嵌字型檔）---------- */
-  var FONT = '"PingFang HK","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif';
   function makeBoardTex(letter, text) {
     var c = document.createElement('canvas');
     c.width = 512; c.height = 284;
@@ -752,6 +873,7 @@
     hist.length = 0;
     hud();
     AUD.fire(p);
+    shooter.fire();
   }
 
   function resolve(hp, swish) {
@@ -1128,6 +1250,7 @@
     updateConfetti(dt);
     updateNets(dt);
     updateMeter();
+    shooter.update(dt, aimYaw, power, ball.live);
     for (var li = 0; li < hoops.length; li++) hoops[li].label.quaternion.copy(cam.quaternion);
     if (lay && lay.boards) lay.boards.forEach(function (b) { b.mesh.quaternion.copy(cam.quaternion); });
     renderer.render(scene, cam);
