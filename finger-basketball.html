@@ -99,12 +99,6 @@
   #start .q{margin:14px 0 2px;font-size:clamp(20px,3.4vw,30px);font-weight:800;color:var(--gold);
     text-shadow:0 0 16px rgba(255,210,74,.6)}
   #start p{margin:5px 0;font-size:14px;color:#9fb8d8;line-height:1.85}
-  #lays{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px auto 4px;max-width:600px}
-  #lays button{border:2px solid rgba(56,232,255,.55);background:rgba(255,255,255,.05);color:#bdf2ff;
-    border-radius:999px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
-  #lays button.sel{background:linear-gradient(#63f0ff,#22bfe0);color:#04222c;border-color:#d6fbff;
-    box-shadow:0 0 16px rgba(56,232,255,.6)}
-  #layTip{margin:4px 0 8px;font-size:13px;color:#9fd8ff;min-height:20px}
   #start button.go{margin-top:16px;border:none;border-radius:999px;padding:14px 46px;font-size:20px;
     font-weight:800;color:#3a2408;background:linear-gradient(#ffe066,#ffb62e);
     box-shadow:0 5px 0 #9d6f14,0 0 26px rgba(255,182,46,.7);cursor:pointer;font-family:inherit}
@@ -162,8 +156,6 @@
 <div id="start"><div>
   <h1>手指籃球</h1>
   <div class="q" id="sq">12 × 3 = ?</div>
-  <div id="lays"></div>
-  <p id="layTip"></p>
   <p>按住螢幕蓄力 · 放手投籃</p>
   <p>投中正確答案的籃 3 分，空心再 +1</p>
   <button class="go" id="go">開始</button>
@@ -1043,22 +1035,12 @@
     syncLayoutUI();
   }
 
-  var layBtns = [];
   function syncLayoutUI() {
-    layBtns.forEach(function (b, i) { b.classList.toggle('sel', i === curLayout); });
     var L = LAYOUTS[curLayout];
-    $('layTip').textContent = L.id + '. ' + L.name + ' — ' + L.tip;
     $('layBtn').textContent = '佈局 ' + L.id + '：' + L.name;
     $('hint').textContent = QUESTION + ' — ' + L.tip;
   }
 
-  LAYOUTS.forEach(function (L, i) {
-    var b = document.createElement('button');
-    b.textContent = L.id + ' ' + L.name;
-    b.addEventListener('click', function () { applyLayout(i); });
-    $('lays').appendChild(b);
-    layBtns.push(b);
-  });
   $('layBtn').addEventListener('click', function () {
     applyLayout((curLayout + 1) % LAYOUTS.length);
     toast('佈局：' + LAYOUTS[curLayout].name);
