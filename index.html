@@ -241,6 +241,8 @@
   var PULL_FRAC = 0.035;                // 按住向下（後）拉幾多才開始蓄力
   var PUSH_FRAC = 0.03;                 // 手指向上推幾多（畫面高度比例）就出手
   var YAW_MAX = 36 * Math.PI / 180;     // 左右瞄準上限（等距弧用到 ±30°）
+  var AIM_SENS = 1.0;                   // 左右瞄準靈敏度：每掃 1 個畫面闊度轉 1.0 弧度（舊 1.65 太敏感）
+  var AIM_SNAP = 2.6 * Math.PI / 180;   // 手指靠近某籃角度 ±2.6° 就自動吸住（瞄準磁石）
   var LOCK = 0.55;                      // 出手後鎖輸入（秒）
   var SINK_IN = RIM_R - BAL_R * 0.5;    // 判定「入」的水平容差
   var SINK_SWISH = RIM_R - BAL_R * 0.95;// 空心（完全冇擦框）
@@ -1149,7 +1151,13 @@
   function onMove(e) {
     if (!holding) return;
     if (lay && lay.mode === 'drag') {
-      aimT = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * 1.65, -YAW_MAX, YAW_MAX);
+      var raw = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * AIM_SENS, -YAW_MAX, YAW_MAX);
+      var snap = null, sd = AIM_SNAP;
+      for (var hi = 0; hi < hoops.length; hi++) {
+        var dd = Math.abs(hoops[hi].yaw - raw);
+        if (dd < sd) { sd = dd; snap = hoops[hi].yaw; }   // 磁石：靠近某籃就吸到佢精確角度
+      }
+      aimT = snap === null ? raw : snap;
     }
     if (!charging && e.clientY - y0 >= Math.max(18, window.innerHeight * PULL_FRAC)) {
       charging = true;
