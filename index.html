@@ -75,8 +75,8 @@
     font-weight:900;font-size:19px;text-shadow:0 2px 4px rgba(0,0,0,.8)}
 
   #hint{left:50%;bottom:14px;transform:translateX(-50%);background:var(--panel);
-    border:2px solid rgba(56,232,255,.5);color:#cdf4ff;padding:7px 16px;border-radius:999px;font-size:13px;font-weight:700;
-    white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+    border:2px solid rgba(56,232,255,.5);color:#cdf4ff;padding:7px 16px;border-radius:18px;font-size:13px;font-weight:700;
+    white-space:normal;text-align:center;line-height:1.35;width:max-content;max-width:90vw}
   #toast{left:50%;top:66px;transform:translateX(-50%) scale(.92);opacity:0;transition:.18s;
     background:var(--panel);border:2px solid var(--gold);box-shadow:0 0 18px rgba(255,210,74,.45);
     color:#ffe9a8;padding:9px 20px;border-radius:14px;
@@ -1177,10 +1177,7 @@
     if (!holding) return;
     var wasCharging = charging;
     holding = false; charging = false; power = 0;   // 放手＝取消，冇推就唔會出手
-    if (!pushHinted) {
-      pushHinted = true;
-      toast(wasCharging ? '要手指向上推先投得出！' : '要按住向下拉（後）蓄力，再向上推出手！');
-    }
+    toast(wasCharging ? '要手指向上推先投得出！' : '要按住向下拉（後）蓄力，再向上推出手！');
   });
   cv.addEventListener('pointercancel', function () { holding = false; charging = false; power = 0; });
   cv.addEventListener('lostpointercapture', function () { holding = false; charging = false; });
@@ -1681,6 +1678,7 @@
     cam.aspect = asp;
     cam.updateProjectionMatrix();
     if (lay && lay.mode === 'drag') alignLabelRow(0.5);
+    fitLabels(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
   }
@@ -1695,6 +1693,36 @@
       var p = hp.label.position;
       p.y = (t * (m[3] * p.x + m[11] * p.z + m[15]) - (m[1] * p.x + m[9] * p.z + m[13])) / A;
     });
+  }
+  // 答案牌自動避疊：fit() 尾部行一次；牌與牌在螢幕上重疊就齊齊縮細（只改 scale，唔改位置）
+  function fitLabels(w, h) {
+    w = w || window.innerWidth; h = h || window.innerHeight;
+    var labs = hoops.filter(function (hp) { return !hp.noLabel && hp.label; });
+    var brds = (lay && lay.boards) ? lay.boards : [];
+    if (!labs.length && !brds.length) return;
+    var v = new THREE.Vector3();
+    cam.updateMatrixWorld();
+    function rect(cx, cy, cz, hw, hh) {
+      v.set(cx - hw, cy + hh, cz).project(cam);
+      var x0 = (v.x + 1) / 2 * w, y0 = (1 - v.y) / 2 * h;
+      v.set(cx + hw, cy - hh, cz).project(cam);
+      var x1 = (v.x + 1) / 2 * w, y1 = (1 - v.y) / 2 * h;
+      return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+    }
+    var s = 1, guard = 0;
+    for (; guard < 16; guard++) {
+      var R = labs.map(function (hp) { var p = hp.label.position; return rect(p.x, p.y, p.z, 0.8 * s, 0.445 * s); })
+        .concat(brds.map(function (b) { var p = b.mesh.position; return rect(p.x, p.y, p.z, 0.64 * s, 0.358 * s); }));
+      var hit = false;
+      for (var i = 0; i < R.length && !hit; i++) for (var j = i + 1; j < R.length; j++) {
+        if (Math.min(R[i][2], R[j][2]) - Math.max(R[i][0], R[j][0]) > 2 &&
+            Math.min(R[i][3], R[j][3]) - Math.max(R[i][1], R[j][1]) > 2) { hit = true; break; }
+      }
+      if (!hit) break;
+      s *= 0.93;
+    }
+    labs.forEach(function (hp) { hp.label.scale.set(s, s, 1); });
+    brds.forEach(function (b) { b.base = s; b.mesh.scale.set(s, s, 1); });
   }
   window.addEventListener('resize', function () { fit(); });
   window.addEventListener('orientationchange', function () { setTimeout(fit, 250); });
@@ -1802,7 +1830,8 @@
       var kb = 1 - Math.pow(0.0008, dt);
       lay.boards.forEach(function (b, k) {
         var on = k === selIdx;
-        b.mesh.scale.setScalar(b.mesh.scale.x + ((on ? 1.12 : 1) - b.mesh.scale.x) * kb);
+        var bt = (on ? 1.12 : 1) * (b.base || 1);
+        b.mesh.scale.setScalar(b.mesh.scale.x + (bt - b.mesh.scale.x) * kb);
         b.mesh.material.color.lerp(on ? WHITE_C : DIM_C, kb);
         b.mesh.quaternion.copy(cam.quaternion);
       });
@@ -1892,14 +1921,14 @@
       }
       var out = hoops.filter(function (hp) { return !hp.noLabel; }).map(function (hp) {
         var c = hp.label.position, rim = px(hp.x, hp.y, hp.z);
-        var r = rect(c.x, c.y, c.z, 1.6 / 2, 0.89 / 2);
+        var r = rect(c.x, c.y, c.z, 1.6 / 2 * hp.label.scale.x, 0.89 / 2 * hp.label.scale.y);
         r.L = hp.L; r.rimPx = rim;
         r.inView = r.inView && rim.y < h - 4 && rim.y > 0;
         return r;
       });
       if (lay && lay.boards) lay.boards.forEach(function (b) {
         var p = b.mesh.position;
-        var r = rect(p.x, p.y, p.z, 0.64, 0.358);
+        var r = rect(p.x, p.y, p.z, 0.64 * (b.base || 1), 0.358 * (b.base || 1));
         r.L = b.L; r.board = true; out.push(r);
       });
       return out;
