@@ -712,10 +712,6 @@
     var A = { L: [0, 0, 0], R: [0, 0, 0] };
     var P = new THREE.Vector3();
     var shT = -1, shW = 0, shRet = -1, shJump = 0;
-    // 接球動畫：波由最後位置 → 彈入球籠 → 再由球籠攞返上手（雙手追住個波，身體沉一沉）
-    var catchT = -1, catchA = new THREE.Vector3(), catchB = new THREE.Vector3(), catchPos = new THREE.Vector3();
-    var C_DUR = 0.92;
-
     function update(dt, aim, pw, live) {
       if (shT >= 0) {
         shT += dt;
@@ -730,35 +726,14 @@
         }
       } else { shW = 0; shJump = 0; }
 
-      var u = 1;
-      if (catchT >= 0) {
-        catchT += dt;
-        u = clamp(catchT / C_DUR, 0, 1);
-        if (u < 0.46) {                                       // 第一段：波 → 球籠（落籠）
-          var e = 1 - Math.pow(1 - clamp(u / 0.46, 0, 1), 2);
-          catchPos.lerpVectors(catchA, catchB, e);
-          catchPos.y += Math.sin(Math.PI * e) * 0.20;
-        } else {                                              // 第二段：球籠 → 雙手（攞波）
-          var e2 = 1 - Math.pow(1 - clamp((u - 0.46) / 0.54, 0, 1), 3);
-          catchPos.lerpVectors(catchB, REL, e2);
-          catchPos.y += Math.sin(Math.PI * e2) * 0.26;
-        }
-        ballMesh.position.copy(catchPos);
-        ballMesh.rotation.x -= dt * 5;
-        if (u >= 1) { catchT = -1; ballMesh.position.copy(REL); }
-      }
       root.position.y = shJump;
       root.rotation.y = -aim;
 
-      // 接球時身體沉一沉（緩衝）
-      var cush = catchT >= 0 ? Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1)) * 0.06 : 0;
-      var crouch = 0.07 * pw * (1 - shW) + cush;     // 蓄力時屈膝沉髖
+      var crouch = 0.07 * pw * (1 - shW);            // 蓄力時屈膝沉髖
       upper.position.y = -crouch;
       head.rotation.x = -0.16 * shW;                  // 出手時台頭
 
-      // 持球目標：第二段（球籠→雙手）雙手才去接，其餘時間手喺 REL
-      var handFollow = catchT >= 0 && u >= 0.46;
-      P.copy(handFollow ? catchPos : REL).sub(root.position).applyAxisAngle(UP, aim);
+      P.copy(REL).sub(root.position).applyAxisAngle(UP, aim);
       var syA = SH_Y - crouch;
       var hx = BAL_R + 0.048;                        // 手掌貼住球兩側（真波 size）
       A.L = solve(-1, syA, P.x - hx, P.y - 0.03, P.z + 0.02);
@@ -776,8 +751,7 @@
     }
 
     return {
-      fire: function () { shT = 0; shRet = -1; shW = 0; catchT = -1; },
-      catchFrom: function (a, b) { catchT = 0; catchA.copy(a); catchB.copy(b); },
+      fire: function () { shT = 0; shRet = -1; shW = 0; },
       update: update
     };
   })();
@@ -964,8 +938,9 @@
   ballShadow.position.set(0, 0.035, 0);
   scene.add(ballShadow);
 
-  /* ---------- 便攜球籠（Portable Ball Cage）：投完之後波入籠，再由籠攞返上手 ---------- */
+  /* ---------- 便攜球籠（Portable Ball Cage）：射完攞新波，籠少一粒，自動補返 ---------- */
   var CAGE = new THREE.Vector3(1.05, 1.02, -2.05);
+  var cageBalls = [];          // 籠內三粒波：{ m, taken: -1=有波；≥0=已攞走幾耐(秒) }
   (function buildCage() {
     var g = new THREE.Group(); g.position.set(CAGE.x, 0, CAGE.z); scene.add(g);
     var FRAME = toon('#ffb62e'), DARK = toon('#2a2a36');
@@ -994,21 +969,31 @@
       bl.position.set(p[1], p[0], -p[1]);
       bl.rotation.set(k * 1.3, k * 2.1, 0);
       g.add(ink(bl, 1.12));
+      cageBalls.push({ m: bl, taken: -1 });
     });
     blob(0, 0, 0.9, 0.9, g, 0.035);
   })();
+  function takeCageBall() {                       // 攞新波：籠少一粒（1.15 秒後自動補返，見 step）
+    for (var i = 0; i < cageBalls.length; i++) {
+      if (cageBalls[i].taken < 0) { cageBalls[i].taken = 0; cageBalls[i].m.visible = false; return; }
+    }
+  }
 
   var ball = {
     pos: new THREE.Vector3(), v: new THREE.Vector3(),
     live: false, done: false, t: 0, floorT: 0
   };
-  function resetBall() {
-    if (ball.live && started) shooter.catchFrom(ball.pos, CAGE);   // 球飛完 → 先入球籠，再由球籠攞返上手
+  var ballPop = 1, ballFade = -1;    // ballPop：新波喺手彈出 0→1；ballFade：射完舊波縮細消失 0→1
+  function resetBall(fresh) {
     ball.pos.copy(REL);
     ball.v.set(0, 0, 0);
     ball.live = false; ball.done = false; ball.t = 0; ball.floorT = 0;
     ballMesh.position.copy(ball.pos);
     ballMesh.material.emissive.set('#000000');
+    ballFade = -1;
+    if (fresh && started) { takeCageBall(); ballPop = 0; }   // 射完：攞新波（唔再飛返籠／返手）
+    else { ballPop = 1; ballMesh.scale.setScalar(1); }
+    ballMesh.visible = true;
   }
 
   var ballFire = false, hist = [], trail = [];
@@ -1203,6 +1188,7 @@
     ball.pos.copy(REL);
     ball.v.set(Math.sin(yaw) * ch * v, sh * v, -Math.cos(yaw) * ch * v);
     ball.live = true; ball.done = false; ball.t = 0; ball.floorT = 0;
+    ballMesh.scale.setScalar(1); ballMesh.visible = true;
     locked = true; phase = 'flight';
     shots++;
     lastPerfect = isPerfect(p);
@@ -1227,6 +1213,7 @@
 
   function resolve(hp, swish, perfect) {
     ball.done = true;
+    ballFade = 0;                                   // 舊波縮細消失，等攞新波
     lastHit = hp.L;
     ball.v.multiplyScalar(0.55);
 
@@ -1264,6 +1251,7 @@
 
   function resolveMiss() {
     ball.done = true;
+    ballFade = 0;
     streak = 0;
     hud();
     toast('✗ 冇中…再嚟一次');
@@ -1278,7 +1266,7 @@
     clearTimeout(endTimer);
     endTimer = setTimeout(function () {
       if (lastRight && started) { makeQuestion(); applyQuestion(); }   // 答啱就換新題
-      resetBall();
+      resetBall(true);                                  // 攞新波（籠自動補返）
       phase = 'aim';
       locked = false;
       power = 0;
@@ -1827,6 +1815,28 @@
       }
       if (!ball.done && (ball.t > 4.6 || ball.floorT > 1.0)) resolveMiss();
     }
+    if (ballFade >= 0) {                              // 射完：舊波縮細消失
+      ballFade = Math.min(1, ballFade + dt / 0.26);
+      ballMesh.scale.setScalar(Math.max(0.001, 1 - ease01(ballFade)));
+      if (ballFade >= 1) { ballFade = -1; ball.live = false; ballMesh.visible = false; }
+    }
+    if (ballPop < 1 && ballMesh.visible) {            // 新波喺手彈出（0.2s）
+      ballPop = Math.min(1, ballPop + dt / 0.2);
+      var pe = 1 - Math.pow(1 - ballPop, 3);
+      ballMesh.scale.setScalar(ballPop >= 1 ? 1 : Math.max(0.001, pe * (1 + 0.35 * Math.sin(Math.PI * ballPop))));
+    }
+    for (var cbi = 0; cbi < cageBalls.length; cbi++) {   // 球籠自動補波
+      var cb = cageBalls[cbi];
+      if (cb.taken >= 0) {
+        cb.taken += dt;
+        if (cb.taken >= 1.15) {
+          cb.m.visible = true;
+          var ce = Math.min(1, (cb.taken - 1.15) / 0.22);
+          cb.m.scale.setScalar(ce >= 1 ? 1 : Math.max(0.001, ease01(ce) * (1 + 0.3 * Math.sin(Math.PI * ce))));
+          if (ce >= 1) cb.taken = -1;
+        }
+      }
+    }
     updateTrail();
     updateConfetti(dt);
     updateNets(dt);
@@ -1901,6 +1911,10 @@
       return { score: score, shots: shots, streak: streak, phase: phase, aimYaw: aimYaw, power: power,
                per: +POW_PERIOD.toFixed(3), charging: charging,
                layout: lay ? lay.id : 0, sel: selIdx, q: QUESTION };
+    },
+    ball: function () {
+      return { vis: ballMesh.visible, s: +ballMesh.scale.x.toFixed(2), live: ball.live, pop: +ballPop.toFixed(2),
+               fade: +ballFade.toFixed(2), cage: cageBalls.map(function (b) { return b.taken < 0 ? 1 : 0; }) };
     },
     meter: function () {
       var bands = meterBands();
