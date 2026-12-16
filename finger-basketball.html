@@ -21,7 +21,7 @@
   #score b{font-size:26px;margin-left:6px;color:var(--gold);text-shadow:0 0 12px rgba(255,210,74,.7)}
   #meta{margin-left:12px;padding-left:12px;border-left:2px solid rgba(56,232,255,.4);
     font-size:13px;color:#9fe6ff;font-weight:700}
-  #sound,#layBtn{right:14px;pointer-events:auto;background:var(--panel);
+  #sound,#layBtn,#expBtn{right:14px;pointer-events:auto;background:var(--panel);
     border:3px solid var(--cyan);border-radius:12px;padding:6px 12px;font-size:14px;
     font-weight:700;color:var(--ink);cursor:pointer;font-family:inherit;
     box-shadow:0 0 14px rgba(56,232,255,.3)}
@@ -132,7 +132,7 @@
     background-attachment:fixed}
   #cv{filter:saturate(1.1) contrast(1.05)}
   #scan{background:radial-gradient(circle at 50% 46%, rgba(13,13,20,0) 62%, rgba(13,13,20,.5))}
-  #score,#sound,#layBtn,#hint,#toast{background:#fff8e6;color:#101018;border:3px solid #101018;
+  #score,#sound,#layBtn,#expBtn,#hint,#toast{background:#fff8e6;color:#101018;border:3px solid #101018;
     border-radius:0;box-shadow:4px 4px 0 #101018;text-shadow:none;font-weight:900}
   #score{transform:skewX(-3deg)}
   #score b{color:#e8281f;text-shadow:none}
@@ -161,7 +161,7 @@
     background:#160b0d;border:3px solid #101018;border-radius:4px;padding:5px 6px 6px;
     box-shadow:0 5px 0 #101018,0 0 26px rgba(255,110,30,.4);pointer-events:none;
     animation:ledSway 4.5s ease-in-out infinite alternate}
-  #ledCv{display:block;width:min(74vw,372px);height:auto}
+  #ledCv{display:block;width:min(44vw,460px);height:auto}
   #ledrow{display:flex;align-items:center;gap:7px;margin-top:4px}
   #ledbar{flex:1;display:block;height:6px;background:#2a1418;border-radius:3px;overflow:hidden}
   #ledbar b{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ffd24a,#ff7a1e);
@@ -173,8 +173,20 @@
   #ledwrap.low{animation:ledLow .26s steps(2) infinite}
   @keyframes ledLow{from{filter:brightness(1)}to{filter:brightness(1.5)}}
   @keyframes ledSway{from{transform:translateX(-50%) rotate(-.9deg)}to{transform:translateX(-50%) rotate(.7deg)}}
-  @media (max-width:560px){ #ledwrap{top:98px} #ledCv{width:min(78vw,300px)} }
-  @media (orientation:landscape){ #ledwrap{top:52px} #ledCv{width:min(40vw,312px)} }
+  @media (max-width:560px){ #ledwrap{top:100px} #ledCv{width:min(96vw,440px)} }
+  @media (orientation:landscape){ #ledwrap{top:52px} #ledCv{width:min(44vw,460px)} }
+  #wind{font-style:normal;font-weight:900;font-size:12px;color:#ff8a2e;white-space:nowrap;
+    display:none;text-shadow:0 0 8px #ff8a1f}
+  #wind.on{display:inline}
+  /* 🧪 實驗 panel（C 移動籃 / D 風） */
+  #expBtn{left:16px;right:auto;top:60px;padding:4px 9px;font-size:14px}
+  #expPanel{position:fixed;z-index:26;left:16px;top:98px;display:none;flex-direction:column;gap:7px;
+    background:#fff8e6;border:3px solid #101018;box-shadow:4px 4px 0 #101018;padding:9px;width:min(62vw,236px)}
+  #expPanel.on{display:flex}
+  #expPanel p{margin:0;font-size:11px;font-weight:700;color:#5a5440;line-height:1.5}
+  #expPanel button{pointer-events:auto;background:#fff;border:3px solid #101018;box-shadow:3px 3px 0 #101018;
+    font-family:inherit;font-weight:900;font-size:13px;padding:6px 8px;text-align:left;cursor:pointer;color:#101018}
+  #expPanel button.on{background:#ffd400}
   /* 連中著火：HUD 變橙／金＋閃 */
   #score.heat{border-color:#ff7a1e;box-shadow:0 0 22px rgba(255,110,30,.55),inset 0 0 14px rgba(255,110,30,.2)}
   #score.heat #st{color:#ff8a2e;text-shadow:0 0 10px #ff5a1e}
@@ -195,10 +207,17 @@
 <div class="hud" id="score">得分<b id="sc">0</b><span id="meta">投球 <b id="sh">0</b> · 連中 <b id="st">0</b></span></div>
 <button class="hud" id="sound">🔊 音效</button>
 <button class="hud" id="layBtn">佈局</button>
+<button class="hud" id="expBtn" title="實驗功能">🧪</button>
+<div id="expPanel">
+  <p>實驗開關（測試版）</p>
+  <button id="expMoveBtn">籃左右擺動 C：關</button>
+  <button id="expWindBtn">風 D：關</button>
+  <p>C：籃會左右擺，按住時要跟住個籃拖，磁石吸住你先算準。<br>D：每題隨機風（自動關磁石）；瞄歪少少，綠區出現先好射。風先試 1/2/3/5 拖動佈局。</p>
+</div>
 
 <div id="ledwrap" aria-hidden="true">
   <canvas id="ledCv" width="672" height="120"></canvas>
-  <div id="ledrow"><i id="ledbar"><b></b></i><span id="clk">⏱ 9.0s</span></div>
+  <div id="ledrow"><i id="ledbar"><b></b></i><span id="clk">⏱ 9.0s</span><span id="wind"></span></div>
 </div>
 
 <div id="meter" aria-hidden="true">
@@ -980,6 +999,8 @@
     });
     syncLayoutUI();
     LED.set(QUESTION);
+    WIND_A = expWind ? (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.45) : 0;   // 每題隨機風
+    windUI();
   }
 
   /* ---------- 球 / 火球尾 / 彩紙 ---------- */
@@ -1157,6 +1178,9 @@
      狀態 + 輸入
      ========================================================== */
   var aimYaw = 0, aimT = 0, power = 0, holding = false, charging = false, t0 = 0, x0 = 0, y0 = 0, pullY = 0, yaw0 = 0, pushHinted = false;
+  var lastPX = 0, snapHp = null;
+  var expMove = false, expWind = false, WIND_A = 0, moveT = 0;
+  var MOVE_AMP = 0.32, MOVE_W = 1.7;      // 實驗 C：籃沿弧線擺動 ±0.32m、角速度 1.7 rad/s
   var lastPerfect = false, lastRight = false;
   var locked = false, phase = 'idle', started = false;
   var score = 0, shots = 0, streak = 0, lastHit = null, selIdx = 0;
@@ -1258,7 +1282,7 @@
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     holding = true; charging = false;
     t0 = performance.now();
-    x0 = e.clientX;
+    x0 = e.clientX; lastPX = e.clientX; snapHp = null;
     y0 = e.clientY; pullY = e.clientY;
     yaw0 = aimYaw; aimT = aimYaw;
     power = 0;
@@ -1272,17 +1296,21 @@
     shoot(power);
     power = 0;
   }
+  // 每幀瞄準：手指位置 → raw yaw → 磁石吸最近個籃（籃擺緊都跟得到）
+  function followAim() {
+    if (!lay || lay.mode !== 'drag') return;
+    var raw = clamp(yaw0 + (lastPX - x0) / window.innerWidth * AIM_SENS, -YAW_MAX, YAW_MAX);
+    var best = null, bd = expWind ? 0 : AIM_SNAP;    // 有風就關磁石：要自己瞄歪去就風
+    for (var hi = 0; hi < hoops.length; hi++) {
+      var dd = Math.abs(hoops[hi].yaw - raw);
+      if (dd < bd) { bd = dd; best = hoops[hi]; }   // 磁石：手指近邊個籃就吸佢當前角度
+    }
+    snapHp = best;
+    aimT = best ? best.yaw : raw;
+  }
   function onMove(e) {
     if (!holding) return;
-    if (lay && lay.mode === 'drag') {
-      var raw = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * AIM_SENS, -YAW_MAX, YAW_MAX);
-      var snap = null, sd = AIM_SNAP;
-      for (var hi = 0; hi < hoops.length; hi++) {
-        var dd = Math.abs(hoops[hi].yaw - raw);
-        if (dd < sd) { sd = dd; snap = hoops[hi].yaw; }   // 磁石：靠近某籃就吸到佢精確角度
-      }
-      aimT = snap === null ? raw : snap;
-    }
+    if (lay && lay.mode === 'drag') lastPX = e.clientX;
     if (!charging && e.clientY - y0 >= Math.max(18, window.innerHeight * PULL_FRAC)) {
       charging = true;
       t0 = performance.now();
@@ -1319,6 +1347,7 @@
     var yaw = shotYaw();
     ball.pos.copy(REL);
     ball.v.set(Math.sin(yaw) * ch * v, sh * v, -Math.cos(yaw) * ch * v);
+    ball.wind = expWind ? WIND_A : 0;                // 實驗 D：風（x 向加速度）
     ball.live = true; ball.done = false; ball.t = 0; ball.floorT = 0;
     ballMesh.scale.setScalar(1); ballMesh.visible = true;
     locked = true; phase = 'flight';
@@ -1413,6 +1442,7 @@
   function stepPhys(st, h) {
     var p0x = st.pos.x, p0y = st.pos.y, p0z = st.pos.z;
     st.v.y -= G * h;
+    if (st.wind) st.v.x += st.wind * h;
     st.pos.x += st.v.x * h;
     st.pos.y += st.v.y * h;
     st.pos.z += st.v.z * h;
@@ -1480,10 +1510,31 @@
 
   var lastAim = null;
   var RIM_HI = new THREE.Color('#ffd400'), RIM_LO = new THREE.Color('#ff5a00');
+  // 風（實驗 D）：解析掃 p → 喺呢個瞄準角度、呢股風之下入到框嘅力度範圍；null＝冇解
+  function windBand(hp, yaw) {
+    var w = WIND_A, n = 240, g0 = 2, g1 = -1;
+    var ch = Math.cos(ELEV), sh = Math.sin(ELEV);
+    for (var i = 0; i <= n; i++) {
+      var p = i / n, v = V_MIN + p * (V_MAX - V_MIN);
+      var vy = sh * v, vh = ch * v;
+      var disc = vy * vy - 2 * G * (hp.y - REL.y);
+      if (disc < 0) continue;                         // 呢個力度到唔到框高
+      var t = (vy + Math.sqrt(disc)) / G;             // 下降穿過框高嗰刻
+      var lx = Math.sin(yaw) * vh * t + 0.5 * w * t * t, lz = REL.z - Math.cos(yaw) * vh * t;
+      var dx = lx - hp.x, dz = lz - hp.z;
+      if (dx * dx + dz * dz < SINK_IN * SINK_IN) { if (p < g0) g0 = p; if (p > g1) g1 = p; }
+    }
+    return g1 < 0 ? null : { g0: Math.max(0, g0), g1: Math.min(1, g1) };
+  }
   function meterBands() {
     if (!lay) return [];
-    if (lay.mode === 'power') return hoops;
-    return [aimTarget()];
+    var list = (lay.mode === 'power') ? hoops : [aimTarget()];
+    if (!expWind) return list;
+    return list.map(function (hp) {
+      var yaw = (lay.mode === 'power' || lay.mode === 'tap') ? hp.yaw : aimYaw;
+      var b = windBand(hp, yaw);
+      return b ? { L: hp.L, g0: b.g0, g1: b.g1 } : { L: hp.L, g0: 0, g1: 0 };   // 冇解：band 高度 0
+    });
   }
   function perfHalf(g0, g1) { return (g1 - g0) * 0.22 * heatPerf(); }   // 好區中間 22%＝PERFECT；著火收窄
   function isPerfect(p) {
@@ -1559,7 +1610,26 @@
       var a = Math.atan2(Math.sin(ang), Math.cos(ang));
       if (Math.abs(a) < bd) { bd = Math.abs(a); best = hp; }
     }
-    if (best) { aimYaw = best.yaw; lay.front = best; }
+    if (best) { aimYaw = best.yaw; aimT = best.yaw; lay.front = best; }
+  }
+
+  /* ==========================================================
+     實驗 C：籃沿弧線左右擺動（射波飛緊停住，同轉盤一致）
+     ========================================================== */
+  function setHoopAng(hp, ang) {
+    hp.yaw = ang;
+    hp.x = Math.sin(ang) * hp.d; hp.z = -Math.cos(ang) * hp.d;
+    hp.group.position.set(hp.x, hp.y, hp.z);
+    hp.group.rotation.y = -ang;
+    hp.label.position.set(hp.x + hp.lbl.x, hp.y + hp.lbl.y, hp.z + hp.lbl.z);
+  }
+  function updateMove(dt) {
+    if (!expMove || !lay || lay.mode !== 'drag' || ball.live) return;
+    moveT += dt;
+    for (var i = 0; i < hoops.length; i++) {
+      var hp = hoops[i];
+      setHoopAng(hp, hp.ang0 + (MOVE_AMP / Math.max(1.5, hp.d)) * Math.sin(moveT * MOVE_W + i * 1.7));
+    }
   }
 
   /* ==========================================================
@@ -1791,6 +1861,22 @@
       var k = Math.max(1, 5.8 / (3.52 * R * tv * asp));   // 直屏要拉遠唔係兩邊籃出框
       cam.position.set(0, R * 2.9 * k, R * 2.0 * k);
       camAim.l.set(0, 1.8, 0);
+      cam.aspect = asp; cam.updateProjectionMatrix();
+      var saveSpinT = lay.spinT;
+      if (hoops.length) { lay.spinT = -hoops[0].ang0; updateSpin(0); }   // 量頂邊用最壞情況：一個籃轉到最遠點
+      for (var itS = 0; itS < 8; itS++) {              // LED 變大：成個轉盤畫面向下讓開頂部
+        cam.lookAt(camAim.l); cam.updateMatrixWorld();
+        hoops.forEach(function (hp) { if (hp.label) hp.label.quaternion.copy(cam.quaternion); });
+        fitLabels(w, h);
+        var lwS = $('ledwrap'), needTop = (lwS ? lwS.getBoundingClientRect().bottom : 0) + 12;
+        var topS = topLabelPx(w, h);
+        if (topS >= needTop) break;
+        var distS = cam.position.distanceTo(camAim.l);
+        var ppu = h / (2 * distS * Math.tan(cam.fov * Math.PI / 360));
+        var dyS = (needTop - topS) / ppu * 1.06;
+        cam.position.y += dyS; camAim.l.y += dyS;
+      }
+      if (hoops.length !== 0) { lay.spinT = saveSpinT; updateSpin(0); }
     } else {
       cam.position.set(0, 2.45, Math.max(3.2, minZ + distZ));
       camAim.l.set(0, lookY, -2.4);
@@ -1804,10 +1890,33 @@
     camW = 0;
     cam.aspect = asp;
     cam.updateProjectionMatrix();
-    if (lay && lay.mode === 'drag') alignLabelRow(0.46);
-    fitLabels(w, h);
+    if (lay && lay.mode === 'drag') {
+      // 答案牌行：由 LED 板底邊開始搵位（LED 變大隻），太貼就逐步移落
+      cam.updateMatrixWorld();
+      hoops.forEach(function (hp) { if (hp.label) hp.label.quaternion.copy(cam.quaternion); });
+      var lw = $('ledwrap'), ledB = (lw ? lw.getBoundingClientRect().bottom : 0) + 10;
+      var tRow = 0.46;
+      for (var itR = 0; itR < 18; itR++) {
+        alignLabelRow(tRow);
+        fitLabels(w, h);
+        if (topLabelPx(w, h) >= ledB) break;
+        tRow -= 0.015;
+      }
+    } else fitLabels(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
+  }
+  function topLabelPx(w, h) {
+    cam.updateMatrixWorld();
+    var e = cam.matrixWorld.elements, ux = e[4], uy = e[5], uz = e[6];   // 鏡頭 up 方向：billboard 牌嘅頂邊
+    var v = new THREE.Vector3(), top = 1e9;
+    hoops.forEach(function (hp) {
+      if (hp.noLabel || !hp.label) return;
+      var p = hp.label.position, hh = 0.445 * hp.label.scale.y;
+      v.set(p.x + ux * hh, p.y + uy * hh, p.z + uz * hh).project(cam); top = Math.min(top, (1 - v.y) / 2 * h);
+      v.set(p.x - ux * hh, p.y - uy * hh, p.z - uz * hh).project(cam); top = Math.min(top, (1 - v.y) / 2 * h);
+    });
+    return top;
   }
   // 拖動佈局的答案牌排成同一行（四個籃遠近唔同，唔排就會疊住）
   function alignLabelRow(t) {
@@ -1909,6 +2018,31 @@
     toast('佈局：' + LAYOUTS[curLayout].name);
   });
 
+  /* ---------- 🧪 實驗開關（C 移動籃 / D 風） ---------- */
+  function windUI() {
+    var el = $('wind');
+    el.classList.toggle('on', expWind);
+    el.textContent = expWind ? ('💨' + (WIND_A > 0 ? '→' : '←') + Math.abs(WIND_A).toFixed(1)) : '';
+  }
+  function setExpMove(on) {
+    expMove = !!on;
+    if (!expMove && lay && lay.mode === 'drag') hoops.forEach(function (hp) { setHoopAng(hp, hp.ang0); });
+    $('expMoveBtn').textContent = '籃左右擺動 C：' + (expMove ? '開' : '關');
+    $('expMoveBtn').classList.toggle('on', expMove);
+    fit();
+  }
+  function setExpWind(on) {
+    expWind = !!on;
+    if (expWind && !WIND_A) WIND_A = 0.8;
+    if (!expWind) WIND_A = 0;
+    $('expWindBtn').textContent = '風 D：' + (expWind ? '開' : '關');
+    $('expWindBtn').classList.toggle('on', expWind);
+    windUI();
+  }
+  $('expBtn').addEventListener('click', function () { $('expPanel').classList.toggle('on'); });
+  $('expMoveBtn').addEventListener('click', function () { setExpMove(!expMove); });
+  $('expWindBtn').addEventListener('click', function () { setExpWind(!expWind); });
+
   /* 跳投鏡頭：出手→球飛緊嘅期間，相機沿視線拉後，睇到成個人嘅完整跳投動作 */
   function ease01(t) { return t * t * (3 - 2 * t); }
   function updateCam(dt) {
@@ -1930,6 +2064,8 @@
     last = now;
 
     if (lay && lay.mode === 'spin') updateSpin(dt);
+    if (expMove) updateMove(dt);
+    if (holding && lay && lay.mode === 'drag') followAim();
 
     if (aimYaw !== aimT) {                       // 瞄準平滑跟隨（時間常數 ~45ms）
       aimYaw += (aimT - aimYaw) * (1 - Math.exp(-dt * 22));
@@ -2025,6 +2161,20 @@
     clock: function (v) { if (v !== undefined) { clockLeft = v; clockUI(); } return +clockLeft.toFixed(2); },
     setStreak: function (n) { streak = n; hud(); return streak; },
     spinTo: function (rad) { if (lay) { lay.spinT = rad; updateSpin(0); } return lay && lay.front ? lay.front.L : null; },
+    exp: function (o) {
+      if (o) {
+        if (o.windA !== undefined) WIND_A = o.windA;
+        if (o.move !== undefined) setExpMove(o.move);
+        if (o.wind !== undefined) setExpWind(o.wind);
+        windUI();
+      }
+      return { move: expMove, wind: expWind, windA: +WIND_A.toFixed(3) };
+    },
+    bandFor: function (i, yaw) {
+      var hp = hoops[i]; if (!hp) return null;
+      var b = expWind ? windBand(hp, yaw === undefined ? hp.yaw : yaw) : { g0: hp.g0, g1: hp.g1 };
+      return b ? { L: hp.L, g0: +b.g0.toFixed(3), g1: +b.g1.toFixed(3) } : null;
+    },
     shoot: function (p, yaw) {
       if (yaw !== undefined) { aimYaw = yaw; aimT = yaw; }
       if (!locked) shoot(p);
@@ -2076,8 +2226,10 @@
         v.set(x, y, z).project(cam);
         return { x: +((v.x + 1) / 2 * w).toFixed(0), y: +((1 - v.y) / 2 * h).toFixed(0), z: +v.z.toFixed(3) };
       }
+      var ev = cam.matrixWorld.elements, rx = ev[0], ry = ev[1], rz = ev[2], ux = ev[4], uy = ev[5], uz = ev[6];
       function rect(cx, cy, cz, hw, hh) {
-        var tl = px(cx - hw, cy + hh, cz), br = px(cx + hw, cy - hh, cz);
+        var tl = px(cx - rx * hw + ux * hh, cy - ry * hw + uy * hh, cz - rz * hw + uz * hh);
+        var br = px(cx + rx * hw - ux * hh, cy + ry * hw - uy * hh, cz + rz * hw - uz * hh);
         return {
           w: Math.abs(br.x - tl.x), h: Math.abs(br.y - tl.y),
           cx: +((tl.x + br.x) / 2).toFixed(0), cy: +((tl.y + br.y) / 2).toFixed(0),
