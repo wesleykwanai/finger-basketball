@@ -180,6 +180,7 @@
         <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
       </filter>
     </defs>
+    <path d="M60 6 L110 64 L86 64 L86 314 L34 314 L34 64 L10 64 Z" fill="#101018" stroke="#101018" stroke-width="11" stroke-linejoin="round"/>
     <path d="M60 6 L110 64 L86 64 L86 314 L34 314 L34 64 L10 64 Z" fill="url(#mpg)" stroke="#6f5ce6" stroke-width="3" stroke-linejoin="round"/>
     <path d="M60 26 L98 70 L80 70 L80 308 L40 308 L40 70 L22 70 Z" fill="#080616" stroke="#38e8ff" stroke-width="3" stroke-linejoin="round" filter="url(#mnf)"/>
     <path d="M47 96 L47 296" stroke="#2f6d96" stroke-width="7" stroke-dasharray="3 18"/>
@@ -1078,7 +1079,7 @@
   /* ==========================================================
      狀態 + 輸入
      ========================================================== */
-  var aimYaw = 0, power = 0, holding = false, charging = false, t0 = 0, x0 = 0, y0 = 0, pullY = 0, yaw0 = 0, pushHinted = false;
+  var aimYaw = 0, aimT = 0, power = 0, holding = false, charging = false, t0 = 0, x0 = 0, y0 = 0, pullY = 0, yaw0 = 0, pushHinted = false;
   var lastPerfect = false, lastRight = false;
   var locked = false, phase = 'idle', started = false;
   var score = 0, shots = 0, streak = 0, lastHit = null, selIdx = 0;
@@ -1148,7 +1149,7 @@
     t0 = performance.now();
     x0 = e.clientX;
     y0 = e.clientY; pullY = e.clientY;
-    yaw0 = aimYaw;
+    yaw0 = aimYaw; aimT = aimYaw;
     power = 0;
   });
   // 手勢：按住 → 向下（後）拉＝蓄力（轉速每次隨機）→ 左右拖瞄準 → 向上推＝出手
@@ -1156,13 +1157,14 @@
     if (!charging) return;
     if (pullY - e.clientY < Math.max(18, window.innerHeight * PUSH_FRAC)) return;
     charging = false; holding = false;
+    aimYaw = aimT;                             // 出手用最後手指位置（唔使等平滑追到）
     shoot(power);
     power = 0;
   }
-  cv.addEventListener('pointermove', function (e) {
+  function onMove(e) {
     if (!holding) return;
     if (lay && lay.mode === 'drag') {
-      aimYaw = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * 1.65, -YAW_MAX, YAW_MAX);
+      aimT = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * 1.65, -YAW_MAX, YAW_MAX);
     }
     if (!charging && e.clientY - y0 >= Math.max(18, window.innerHeight * PULL_FRAC)) {
       charging = true;
@@ -1172,15 +1174,18 @@
     }
     if (charging && e.clientY > pullY) pullY = e.clientY;
     tryPush(e);
-  });
+  }
+  cv.addEventListener('pointermove', onMove);
+  cv.addEventListener('pointerrawupdate', onMove);   // 高頻 raw 事件：120Hz 觸控更順
   cv.addEventListener('pointerup', function () {
     if (!holding) return;
     var wasCharging = charging;
     holding = false; charging = false; power = 0;   // 放手＝取消，冇推就唔會出手
+    aimT = aimYaw;
     toast(wasCharging ? '要手指向上推先投得出！' : '要按住向下拉（後）蓄力，再向上推出手！');
   });
-  cv.addEventListener('pointercancel', function () { holding = false; charging = false; power = 0; });
-  cv.addEventListener('lostpointercapture', function () { holding = false; charging = false; });
+  cv.addEventListener('pointercancel', function () { holding = false; charging = false; power = 0; aimT = aimYaw; });
+  cv.addEventListener('lostpointercapture', function () { holding = false; charging = false; aimT = aimYaw; });
 
   $('sound').addEventListener('click', function () {
     AUD.setMuted(!AUD.isMuted());
@@ -1759,7 +1764,7 @@
     if (lay.mode === 'spin') hNeed = Math.max(hNeed, 5.6);   // 轉盤要把 ±45° 嘅籃都納入畫面
     lay.hNeed = hNeed; lay.minZ = minZ; lay.maxY = maxY; lay.lookY = maxY * 0.62;
 
-    aimYaw = 0;
+    aimYaw = 0; aimT = 0;
     selIdx = 0;
     if (lay.boards) selectBoard(0);
     lastAim = null;
@@ -1803,6 +1808,10 @@
 
     if (lay && lay.mode === 'spin') updateSpin(dt);
 
+    if (aimYaw !== aimT) {                       // 瞄準平滑跟隨（時間常數 ~45ms）
+      aimYaw += (aimT - aimYaw) * (1 - Math.exp(-dt * 22));
+      if (Math.abs(aimT - aimYaw) < 0.0005) aimYaw = aimT;
+    }
     if (charging) {
       power = tri((now - t0) / 1000 / POW_PERIOD);
     }
@@ -1865,12 +1874,12 @@
     select: function (i) { selectBoard(i); return selIdx; },
     spinTo: function (rad) { if (lay) { lay.spinT = rad; updateSpin(0); } return lay && lay.front ? lay.front.L : null; },
     shoot: function (p, yaw) {
-      if (yaw !== undefined) aimYaw = yaw;
+      if (yaw !== undefined) { aimYaw = yaw; aimT = yaw; }
       if (!locked) shoot(p);
       return { locked: locked, phase: phase };
     },
     sim: function (p, yaw) {
-      if (yaw !== undefined) aimYaw = yaw;
+      if (yaw !== undefined) { aimYaw = yaw; aimT = yaw; }
       clearTimeout(endTimer);
       locked = false; phase = 'aim'; resetBall();
       var s0 = score;
