@@ -189,7 +189,7 @@
   <div id="mpush">↑ 推</div>
 </div>
 
-<div class="hud" id="hint">按住蓄力，左右拖動揀籃，向上推手指投出</div>
+<div class="hud" id="hint">按住向下拉（後）蓄力 · 左右拖瞄準 · 向上推出手</div>
 <div class="hud" id="toast"></div>
 <div id="pops"></div>
 <div id="scan"></div>
@@ -199,7 +199,7 @@
 <div id="start"><div>
   <h1>手指籃球</h1>
   <div class="q" id="sq">12 × 3 = ?</div>
-  <p>按住螢幕蓄力 · 左右拖瞄準 · <b>向上推手指</b>投籃</p>
+  <p><b>按住向下拉（後）</b>蓄力 · 左右拖瞄準 · <b>向上推手指</b>投籃</p>
   <p>投中正確答案的籃得分：空心 +1、PERFECT +1、連中 3 球 🔥 +2</p>
   <button class="go" id="go">開始</button>
 </div></div>
@@ -221,11 +221,12 @@
   var REL = new THREE.Vector3(0, 2.05, 0.10);  // 出手點（1.9m 球員跳投出手高度）
   var ELEV = 52 * Math.PI / 180;        // 固定仰角（力度是唯一變數）
   var V_MIN = 6.05, V_MAX = 8.3;        // 力度 0→1 對應初速
-  var POW_PERIOD = 0.95;                // 力度計半週期（秒／轉）
+  var POW_PERIOD = 0.95;                // 力度計半週期（每次拉住都隨機）
+  var POW_MIN = 0.5, POW_MAX = 1.05;    // 隨機轉速範圍（秒／半週期）
+  var PULL_FRAC = 0.035;                // 按住向下（後）拉幾多才開始蓄力
   var PUSH_FRAC = 0.03;                 // 手指向上推幾多（畫面高度比例）就出手
   var YAW_MAX = 36 * Math.PI / 180;     // 左右瞄準上限（等距弧用到 ±30°）
   var LOCK = 0.55;                      // 出手後鎖輸入（秒）
-  var MIN_HOLD = 0.12;                  // 短過此值＝誤按，唔出手
   var SINK_IN = RIM_R - BAL_R * 0.5;    // 判定「入」的水平容差
   var SINK_SWISH = RIM_R - BAL_R * 0.95;// 空心（完全冇擦框）
   var SUB = 1 / 240;                    // 物理子步
@@ -312,7 +313,7 @@
      程序化音效（零音效檔）
      ========================================================== */
   var AUD = (function () {
-    var ctx = null, master = null, noiseBuf = null;
+    var ctx = null, master = null, noiseBuf = null, musBus = null;
     var muted = localStorage.getItem('fb_mute') === '1';
     function init() {
       if (ctx) return;
@@ -322,6 +323,7 @@
       master = ctx.createGain();
       master.gain.value = muted ? 0 : 0.9;
       master.connect(ctx.destination);
+      musBus = ctx.createGain(); musBus.gain.value = 0.6; musBus.connect(master);
       var n = Math.floor(ctx.sampleRate * 0.4);
       noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
       var d = noiseBuf.getChannelData(0);
@@ -352,8 +354,86 @@
       o.connect(g); g.connect(master);
       o.start(t); o.stop(t + dur + 0.02);
     }
+    /* ---------- 搖滾／金屬 BGM（純 WebAudio 合成，無音檔） ---------- */
+    var musTimer = null, musStep = 0, musNext = 0, musGtr = null;
+    var S16 = 60 / 138 / 4;                              // 138 BPM 十六分音符
+    var ROOTS = [40, 40, 36, 38];                        // 4 小節：E E C D（i–i–VI–VII）
+    var CHUG = [[0, 1, 0.95], [1, 1, 0.6], [2, 2, 0.85], [4, 2, 0.9], [6, 2, 0.75],
+                [8, 1, 0.95], [9, 1, 0.6], [10, 2, 0.85], [12, 2, 0.9], [14, 2, 0.8]];
+    var KICK = [0, 3, 8, 10], SNARE = [4, 12], HATC = [0, 2, 4, 6, 8, 10, 12, 14];
+    function hzf(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+    function gtr(root, dur, vol, t) {                    // 失真強力和弦（根＋五度＋八度）
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(vol * 0.42, t + dur * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur + 0.06);
+      g.connect(musGtr);
+      [0, 7, 12].forEach(function (iv, i) {
+        var o = ctx.createOscillator(); o.type = 'sawtooth';
+        o.frequency.value = hzf(root + iv); o.detune.value = (i - 1) * 7;
+        o.connect(g); o.start(t); o.stop(t + dur + 0.09);
+      });
+    }
+    function bassNote(root, dur, t) {
+      var o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hzf(root - 12);
+      var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 190;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.34, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(f); f.connect(g); g.connect(musBus); o.start(t); o.stop(t + dur + 0.03);
+    }
+    function kickAt(t) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.11);
+      g.gain.setValueAtTime(0.95, t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.17);
+      o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.2);
+    }
+    function musSchedule(s, t) {
+      var bar = (s / 16) | 0, st = s % 16, root = ROOTS[bar];
+      if (KICK.indexOf(st) >= 0) kickAt(t);
+      if (SNARE.indexOf(st) >= 0 || (bar === 3 && st >= 13)) {          // 第4小節尾軍鼓 fill
+        noise(0.14, 'bandpass', 1900, 0.9, 0.16, t);
+        var so = ctx.createOscillator(), sg = ctx.createGain();
+        so.type = 'triangle'; so.frequency.value = 190;
+        sg.gain.setValueAtTime(0.12, t); sg.gain.exponentialRampToValueAtTime(0.0008, t + 0.12);
+        so.connect(sg); sg.connect(musBus); so.start(t); so.stop(t + 0.14);
+      }
+      if (HATC.indexOf(st) >= 0) noise(0.05, 'highpass', 7600, 1, st % 4 === 0 ? 0.075 : 0.045, t);
+      if (bar === 0 && st === 0) noise(0.7, 'highpass', 5200, 1, 0.16, t);   // 每 loop 開頭大鑔
+      if (st % 2 === 0) bassNote(root, S16 * 1.8, t);
+      for (var i = 0; i < CHUG.length; i++) {
+        if (CHUG[i][0] === st) { gtr(root, CHUG[i][1] * S16 * 0.9, 0.2 * CHUG[i][2], t); break; }
+      }
+    }
+    function musTick() {
+      if (!ctx) return;
+      var ahead = ctx.currentTime + 0.28;
+      while (musNext < ahead) {
+        musSchedule(musStep, musNext);
+        musNext += S16;
+        musStep = (musStep + 1) % 64;
+      }
+    }
+    function startMusic() {
+      if (!ctx || musTimer) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      var ws = ctx.createWaveShaper(), c = new Float32Array(1024);
+      for (var i = 0; i < 1024; i++) { var x = i * 2 / 1023 - 1; c[i] = Math.tanh(x * 6); }
+      ws.curve = c; ws.oversample = '2x';
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000;
+      var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 95;
+      var inp = ctx.createGain(); inp.gain.value = 0.85;
+      inp.connect(ws); ws.connect(lp); lp.connect(hp); hp.connect(musBus);
+      musGtr = inp;
+      musStep = 0; musNext = ctx.currentTime + 0.1;
+      musTimer = setInterval(musTick, 70);
+    }
+
     return {
       init: init,
+      startMusic: startMusic,
+      debug: function () { return { step: musStep, state: ctx ? ctx.state : 'none', now: ctx ? +ctx.currentTime.toFixed(2) : 0 }; },
       isMuted: function () { return muted; },
       setMuted: function (m) {
         muted = m; localStorage.setItem('fb_mute', m ? '1' : '0');
@@ -981,7 +1061,7 @@
   /* ==========================================================
      狀態 + 輸入
      ========================================================== */
-  var aimYaw = 0, power = 0, holding = false, t0 = 0, x0 = 0, y0 = 0, yaw0 = 0, pushHinted = false;
+  var aimYaw = 0, power = 0, holding = false, charging = false, t0 = 0, x0 = 0, y0 = 0, pullY = 0, yaw0 = 0, pushHinted = false;
   var lastPerfect = false, lastRight = false;
   var locked = false, phase = 'idle', started = false;
   var score = 0, shots = 0, streak = 0, lastHit = null, selIdx = 0;
@@ -1047,36 +1127,46 @@
       }
     }   // 揀完即刻接住蓄力（唔使再篤多次）
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
-    holding = true;
+    holding = true; charging = false;
     t0 = performance.now();
     x0 = e.clientX;
-    y0 = e.clientY;
+    y0 = e.clientY; pullY = e.clientY;
     yaw0 = aimYaw;
     power = 0;
   });
-  // 手指向上「推」＝出手（唔再係放手）；左右拖＝瞄準
+  // 手勢：按住 → 向下（後）拉＝蓄力（轉速每次隨機）→ 左右拖瞄準 → 向上推＝出手
   function tryPush(e) {
-    if (!holding) return;
-    if (y0 - e.clientY < Math.max(20, window.innerHeight * PUSH_FRAC)) return;
-    holding = false;
-    if ((performance.now() - t0) / 1000 < MIN_HOLD) { power = 0; return; }
+    if (!charging) return;
+    if (pullY - e.clientY < Math.max(18, window.innerHeight * PUSH_FRAC)) return;
+    charging = false; holding = false;
     shoot(power);
+    power = 0;
   }
   cv.addEventListener('pointermove', function (e) {
     if (!holding) return;
     if (lay && lay.mode === 'drag') {
       aimYaw = clamp(yaw0 + (e.clientX - x0) / window.innerWidth * 1.65, -YAW_MAX, YAW_MAX);
     }
+    if (!charging && e.clientY - y0 >= Math.max(18, window.innerHeight * PULL_FRAC)) {
+      charging = true;
+      t0 = performance.now();
+      pullY = e.clientY;
+      POW_PERIOD = POW_MIN + Math.random() * (POW_MAX - POW_MIN);   // 每次拉住隨機轉速
+    }
+    if (charging && e.clientY > pullY) pullY = e.clientY;
     tryPush(e);
   });
   cv.addEventListener('pointerup', function () {
     if (!holding) return;
-    holding = false;       // 放手＝取消，冇推就唔會出手
-    power = 0;
-    if (!pushHinted) { pushHinted = true; toast('要手指向上推先投得出！'); }
+    var wasCharging = charging;
+    holding = false; charging = false; power = 0;   // 放手＝取消，冇推就唔會出手
+    if (!pushHinted) {
+      pushHinted = true;
+      toast(wasCharging ? '要手指向上推先投得出！' : '要按住向下拉（後）蓄力，再向上推出手！');
+    }
   });
-  cv.addEventListener('pointercancel', function () { holding = false; power = 0; });
-  cv.addEventListener('lostpointercapture', function () { holding = false; });
+  cv.addEventListener('pointercancel', function () { holding = false; charging = false; power = 0; });
+  cv.addEventListener('lostpointercapture', function () { holding = false; charging = false; });
 
   $('sound').addEventListener('click', function () {
     AUD.setMuted(!AUD.isMuted());
@@ -1273,10 +1363,10 @@
     mcurEl.style.bottom = (power * 100) + '%';
     mballEl.style.bottom = (power * 100) + '%';
     mlabEl.style.bottom = (14.4 + power * 78.4) + '%';
-    meterEl.classList.toggle('on', holding);
+    meterEl.classList.toggle('on', charging);
 
     var inGood = false, inPerf = false;
-    if (holding) {
+    if (charging) {
       for (var k = 0; k < bands.length; k++) {
         var b = bands[k];
         if (power > b.g0 && power < b.g1) inGood = true;
@@ -1583,7 +1673,7 @@
     var L = LAYOUTS[idx];
 
     clearTimeout(endTimer);
-    locked = false; holding = false; power = 0;
+    locked = false; holding = false; charging = false; power = 0;
     hoops.forEach(function (hp) { scene.remove(hp.group); scene.remove(hp.label); disposeObj(hp.group); disposeObj(hp.label); });
     if (lay && lay.boards) lay.boards.forEach(function (b) { scene.remove(b.mesh); disposeObj(b.mesh); });
 
@@ -1654,9 +1744,8 @@
 
     if (lay && lay.mode === 'spin') updateSpin(dt);
 
-    if (holding) {
-      var held = (now - t0) / 1000;
-      power = held < 0.02 ? 0 : tri(held / POW_PERIOD);
+    if (charging) {
+      power = tri((now - t0) / 1000 / POW_PERIOD);
     }
     if (ball.live) {
       var rr = stepBall(dt);
@@ -1703,6 +1792,7 @@
      除錯 / 測試 API
      ========================================================== */
   window.__fb = {
+    audio: function () { return AUD.debug(); },
     layouts: function () {
       return LAYOUTS.map(function (L) { return { id: L.id, name: L.name, mode: L.mode }; });
     },
@@ -1740,6 +1830,7 @@
     },
     state: function () {
       return { score: score, shots: shots, streak: streak, phase: phase, aimYaw: aimYaw, power: power,
+               per: +POW_PERIOD.toFixed(3), charging: charging,
                layout: lay ? lay.id : 0, sel: selIdx, q: QUESTION };
     },
     meter: function () {
@@ -1800,13 +1891,13 @@
   renderer.render(scene, cam);
 
   $('go').addEventListener('click', function () {
-    AUD.init();
+    AUD.init(); AUD.startMusic();
     $('start').hidden = true;
     started = true;
     phase = 'aim';
     last = performance.now();
     requestAnimationFrame(loop);
-    setTimeout(function () { toast('按住螢幕蓄力，向上推手指投出'); }, 260);
+    setTimeout(function () { toast('按住向下拉（後）蓄力，向上推手指投出'); }, 260);
   });
 })();
 </script>
