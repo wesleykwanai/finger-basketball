@@ -270,7 +270,7 @@
   <div id="mpush">↑ 推</div>
 </div>
 
-<div class="hud" id="hint">按住螢幕蓄力 · 左右拖瞄準 · 手指向上推出手</div>
+<div class="hud" id="hint">按住螢幕蓄力 · 左右掃轉目標籃 · 手指向上推出手</div>
 <div class="hud" id="toast"></div>
 <div id="pops"></div>
 <div id="verdict"><img id="verdictImg" alt=""></div>
@@ -281,7 +281,7 @@
 <div id="start"><div>
   <h1>手指籃球</h1>
   <div class="q" id="sq">12 × 3 = ?</div>
-  <p><b>按住螢幕</b>即蓄力 · 左右拖瞄準 · <b>手指向上推</b>出手</p>
+  <p><b>按住螢幕</b>即蓄力（自動對正一個籃）· <b>左右掃</b>＝轉目標籃 · <b>手指向上推</b>出手</p>
   <p>力度計冲到綠區嗰陣放手：投中正確答案的籃得分（空心 +1、PERFECT +1、連中 3 球 🔥 +2）</p>
   <div class="optrow" id="optQ"><span>題型</span><button class="opt on" data-q="mix">混合</button><button class="opt" data-q="mul">乘數表</button><button class="opt" data-q="add">兩位加</button><button class="opt" data-q="sub">兩位減</button></div>
   <div class="optrow" id="optN"><span>題數</span><button class="opt" data-n="0">無限</button><button class="opt on" data-n="12">12 題</button><button class="opt" data-n="24">24 題</button></div>
@@ -424,7 +424,7 @@
         return ang.map(function (deg, i) { var p = at(dist[i], deg); return { ai: i, x: p.x, z: p.z }; });
       } },
     { id: 2, name: '一字四道', mode: 'drag',
-      tip: 'Pop-A-Shot 一字排開；左右拖揀道。',
+      tip: 'Pop-A-Shot 一字排開；左右掃轉目標籃。',
       defs: function () {
         return [-2.7, -0.9, 0.9, 2.7].map(function (x, i) { return { ai: i, x: x, z: -4.0 }; });
       } },
@@ -1213,7 +1213,7 @@
      狀態 + 輸入
      ========================================================== */
   var aimYaw = 0, aimT = 0, power = 0, holding = false, charging = false, t0 = 0, x0 = 0, y0 = 0, pullY = 0, yaw0 = 0, pushHinted = false;
-  var lastPX = 0, snapHp = null;
+  var lastPX = 0, snapHp = null, selHp = null, swX = 0;
   var expMove = false, expWind = false, WIND_A = 0, moveT = 0;
   var MOVE_AMP = 0.32, MOVE_W = 1.7;      // 實驗 C：籃沿弧線擺動 ±0.32m、角速度 1.7 rad/s
   var lastPerfect = false, lastRight = false;
@@ -1304,6 +1304,17 @@
     }
     return null;
   }
+  // 拖動佈局：篤中邊塊答案牌＝揀咗邊個籃
+  function pickLabel(cx, cy) {
+    if (!lay || lay.mode !== 'drag') return null;
+    ndc.x = (cx / window.innerWidth) * 2 - 1;
+    ndc.y = -(cy / window.innerHeight) * 2 + 1;
+    ray.setFromCamera(ndc, cam);
+    for (var i = 0; i < hoops.length; i++) {
+      if (hoops[i].label && ray.intersectObject(hoops[i].label, true).length) return hoops[i];
+    }
+    return null;
+  }
   var WHITE_C = new THREE.Color('#ffffff'), DIM_C = new THREE.Color('#7d7d7d');
   function selectBoard(i) { selIdx = i; }   // 實際縮放／變亮交畀 step() 每格平滑過渡
 
@@ -1324,6 +1335,12 @@
     y0 = e.clientY;
     yaw0 = aimYaw; aimT = aimYaw;
     power = 0;
+    if (lay && lay.mode === 'drag' && !expWind) {     // 新制：按住即鎖實一個籃（全程冇死區），左右掃＝轉籃
+      var pk = pickLabel(e.clientX, e.clientY);       // 篤答案牌就揀嗰個籃；篤其他地方＝繼續上一個
+      if (pk) selHp = pk;
+      else if (!selHp || hoops.indexOf(selHp) < 0) selHp = aimTarget() || hoops[0];
+      aimT = selHp.yaw; swX = e.clientX;
+    }
   });
   // 手勢：按住＝蓄力 → 左右拖瞄準 → 手指向上推＝出手
   function tryPush(e) {
@@ -1335,21 +1352,31 @@
     shoot(pNow);
     power = 0;
   }
-  // 每幀瞄準：手指位置 → raw yaw → 磁石吸最近個籃（籃擺緊都跟得到）
+  // 左右掃一下（畫面闊 7%）＝轉去隔篱個目標籃（按 yaw 排左→右）
+  function stepSel(dir) {
+    var ord = hoops.slice().sort(function (a, b) { return a.yaw - b.yaw; });
+    var i = ord.indexOf(selHp);
+    i = (i < 0 ? Math.round((ord.length - 1) / 2) : i) + dir;
+    i = clamp(i, 0, ord.length - 1);
+    if (ord[i] !== selHp) { selHp = ord[i]; aimT = selHp.yaw; }
+  }
+  // 每幀瞄準：新制 aimT 永遠等於目標籃嘅 yaw（冇死區、識跟住擺動嘅籃）；風實驗例外（自己瞄歪去就風）
   function followAim() {
     if (!lay || lay.mode !== 'drag') return;
+    if (!expWind) { if (selHp) aimT = selHp.yaw; return; }
     var raw = clamp(yaw0 + (lastPX - x0) / window.innerWidth * AIM_SENS, -YAW_MAX, YAW_MAX);
-    var best = null, bd = expWind ? 0 : AIM_SNAP;    // 有風就關磁石：要自己瞄歪去就風
-    for (var hi = 0; hi < hoops.length; hi++) {
-      var dd = Math.abs(hoops[hi].yaw - raw);
-      if (dd < bd) { bd = dd; best = hoops[hi]; }   // 磁石：手指近邊個籃就吸佢當前角度
-    }
-    snapHp = best;
-    aimT = best ? best.yaw : raw;
+    snapHp = null;
+    aimT = raw;
   }
   function onMove(e) {
     if (!holding) return;
-    if (lay && lay.mode === 'drag') lastPX = e.clientX;
+    if (lay && lay.mode === 'drag') {
+      if (expWind) lastPX = e.clientX;
+      else {
+        var dxs = e.clientX - swX, stp = Math.max(20, window.innerWidth * 0.06);
+        if (Math.abs(dxs) >= stp) { stepSel(dxs < 0 ? -1 : 1); swX = e.clientX; }   // 左右掃＝轉目標籃
+      }
+    }
     tryPush(e);
   }
   cv.addEventListener('pointermove', onMove);
@@ -2077,6 +2104,7 @@
     lay.hNeed = hNeed; lay.minZ = minZ; lay.maxY = maxY; lay.lookY = maxY * 0.62;
 
     aimYaw = 0; aimT = 0;
+    selHp = null; swX = 0;
     selIdx = 0;
     if (lay.boards) selectBoard(0);
     lastAim = null;
@@ -2284,6 +2312,7 @@
       return { score: score, shots: shots, streak: streak, phase: phase, aimYaw: aimYaw, power: +power.toFixed(3),
                per: +POW_PERIOD.toFixed(3), charging: charging, clock: +clockLeft.toFixed(2),
                layout: lay ? lay.id : 0, sel: selIdx, q: QUESTION,
+               tgt: selHp ? selHp.L : null, aimT: +aimT.toFixed(3),
                right: rightN, wrong: wrongN, miss: missN, qmode: qMode, roundLen: roundLen,
                report: $('report').classList.contains('on') };
     },
