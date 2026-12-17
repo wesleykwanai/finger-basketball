@@ -1374,7 +1374,7 @@
       if (expWind) lastPX = e.clientX;
       else {
         var dxs = e.clientX - swX, stp = Math.max(20, window.innerWidth * 0.06);
-        if (Math.abs(dxs) >= stp) { stepSel(dxs < 0 ? -1 : 1); swX = e.clientX; }   // 左右掃＝轉目標籃
+        if (Math.abs(dxs) >= stp) { stepSel(dxs < 0 ? -1 : 1); swX = e.clientX; y0 = e.clientY; }   // 左右掃＝轉目標籃（y0 重置：斜掃嗰崩唔當推）
       }
     }
     tryPush(e);
